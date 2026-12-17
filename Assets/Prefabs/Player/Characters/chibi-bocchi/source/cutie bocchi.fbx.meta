@@ -1,0 +1,335 @@
+fileFormatVersion: 2
+guid: 32b4b8f7d96f54d4b9e03c03e10b7c9e
+ModelImporter:
+  serializedVersion: 24200
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bocchi
+    second: {fileID: 2100000, guid: c990c489553e0d14a89a13bf4ef4495a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bocchi hair
+    second: {fileID: 2100000, guid: a84d1bd1a3af0c84da9da2dea9062b63, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bocchi hair tie blue
+    second: {fileID: 2100000, guid: d9a44ab7afb5126439253c8361055196, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bocchi hair tie yellow
+    second: {fileID: 2100000, guid: 52ec1b1f28fac0c49896588a5c610f87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: outline
+    second: {fileID: 2100000, guid: 3ac8f4d6caf69bd41842600850296fe2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: outline. blue
+    second: {fileID: 2100000, guid: 992fafdaf539e58459af8ac03c534ef2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: outline. yellow
+    second: {fileID: 2100000, guid: 7c291442fa5ca56408ec2ebca05c968b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: skirt
+    second: {fileID: 2100000, guid: d22b90b452c80e746aeb1eb7d2d569f4, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 3
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton:
+    - name: cutie bocchi(Clone)
+      parentName: 
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Armature
+      parentName: cutie bocchi(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
+      scale: {x: 100, y: 100, z: 100}
+    - name: coreIK
+      parentName: Armature
+      position: {x: 3.4924594e-11, y: 6.9955397e-10, z: 0.0030195715}
+      rotation: {x: 1, y: -4.622913e-24, z: 0.0000000754979, w: 6.123234e-17}
+      scale: {x: 1, y: 1, z: 1}
+    - name: back
+      parentName: coreIK
+      position: {x: -0, y: 0, z: 4.9960034e-18}
+      rotation: {x: -0.7071068, y: -0.000000053385083, z: -0.00000005338509, w: 0.7071067}
+      scale: {x: 1, y: 1, z: 1}
+    - name: neck
+      parentName: back
+      position: {x: -0, y: 0.0013295892, z: 0}
+      rotation: {x: 0, y: 1.721332e-21, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: head
+      parentName: neck
+      position: {x: -0, y: 0.0013295888, z: 0}
+      rotation: {x: 0, y: -0.00000011920929, z: 1.9560226e-35, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Bocchi Hair
+      parentName: head
+      position: {x: -0, y: 0.005, z: -1.8626593e-11}
+      rotation: {x: 7.526628e-10, y: -0.000000014802071, z: 1.672748e-25, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Bocchi Hairtie
+      parentName: head
+      position: {x: -0, y: 0.005, z: -1.8626593e-11}
+      rotation: {x: 7.526628e-10, y: -0.000000014802071, z: 1.672748e-25, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: head_end
+      parentName: head
+      position: {x: -0, y: 0.0049999994, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: shouder.L
+      parentName: back
+      position: {x: 0.00025, y: 0.0013295892, z: -9.264423e-25}
+      rotation: {x: -0.000000068839384, y: -0.00000006883938, z: -0.7071068, w: 0.7071067}
+      scale: {x: 1, y: 1, z: 1}
+    - name: upper arm.L
+      parentName: shouder.L
+      position: {x: -1.3600232e-16, y: 0.0010183331, z: 0}
+      rotation: {x: -0.16982499, y: -0.39985073, z: -0.3538813, w: 0.82827955}
+      scale: {x: 0.99999994, y: 0.99999994, z: 1}
+    - name: hand.L
+      parentName: upper arm.L
+      position: {x: 7.697963e-11, y: 0.0012689643, z: -2.0503649e-10}
+      rotation: {x: -0.0024870296, y: -2.6645435e-15, z: -4.6566295e-10, w: 0.9999969}
+      scale: {x: 1, y: 1.0000004, z: 1.0000005}
+    - name: hand.L_end
+      parentName: hand.L
+      position: {x: -0, y: 0.001268964, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: shouder.R
+      parentName: back
+      position: {x: -0.00025, y: 0.0013295892, z: 9.264423e-25}
+      rotation: {x: -0.000000068839384, y: 0.00000006883938, z: 0.7071068, w: 0.7071067}
+      scale: {x: 1, y: 1, z: 1}
+    - name: upper arm.R
+      parentName: shouder.R
+      position: {x: 1.3600232e-16, y: 0.0010183331, z: 0}
+      rotation: {x: -0.16982497, y: 0.39985073, z: 0.3538813, w: 0.82827955}
+      scale: {x: 1, y: 0.99999994, z: 1}
+    - name: hand.R
+      parentName: upper arm.R
+      position: {x: 1.4711986e-10, y: 0.0012689633, z: -1.3067619e-10}
+      rotation: {x: -0.0024870269, y: -0.000000007450607, z: -0.0000000052096, w: 0.9999969}
+      scale: {x: 0.9999999, y: 1.0000002, z: 1.0000004}
+    - name: hand.R_end
+      parentName: hand.R
+      position: {x: -0, y: 0.001268964, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: elbowIK.L
+      parentName: Armature
+      position: {x: 0.0025366663, y: -0.00072999933, z: 0.0043491605}
+      rotation: {x: 0.7071068, y: -4.32978e-17, z: -0.7071067, w: -4.3297806e-17}
+      scale: {x: 1, y: 1, z: 1}
+    - name: elbowIK.L_end
+      parentName: elbowIK.L
+      position: {x: -0, y: 0.0009732564, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: elbowIK.R
+      parentName: Armature
+      position: {x: -0.0025366663, y: -0.00072999933, z: 0.0043491605}
+      rotation: {x: 0.7071068, y: 4.32978e-17, z: 0.7071067, w: -4.3297806e-17}
+      scale: {x: 1, y: 1, z: 1}
+    - name: elbowIK.R_end
+      parentName: elbowIK.R
+      position: {x: -0, y: 0.0009732564, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: feet.L
+      parentName: Armature
+      position: {x: 0.0012187364, y: 6.9955397e-10, z: 0.00010415}
+      rotation: {x: 8.6594944e-17, y: 0.70987153, z: -8.6594944e-17, w: 0.70433116}
+      scale: {x: 1, y: 1, z: 1}
+    - name: feet.L_end
+      parentName: feet.L
+      position: {x: -0, y: 0.0005, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: feet.R
+      parentName: Armature
+      position: {x: -0.0012187364, y: 6.9955397e-10, z: 0.00010415}
+      rotation: {x: -3.392498e-19, y: -0.70987153, z: 3.392498e-19, w: 0.70433116}
+      scale: {x: 1, y: 1, z: 1}
+    - name: feet.R_end
+      parentName: feet.R
+      position: {x: -0, y: 0.0005, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: handIK.L
+      parentName: Armature
+      position: {x: 0.0038049999, y: 3.5527136e-17, z: 0.0016906646}
+      rotation: {x: 0.50000006, y: 0.49999997, z: -0.49999997, w: 0.50000006}
+      scale: {x: 0.9999999, y: 0.9999998, z: 0.99999994}
+    - name: handIK.L_end
+      parentName: handIK.L
+      position: {x: -0, y: 0.0009465, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: handIK.R
+      parentName: Armature
+      position: {x: -0.0038049999, y: 3.5527136e-17, z: 0.0016906646}
+      rotation: {x: 0.50000006, y: -0.49999997, z: 0.49999997, w: 0.50000006}
+      scale: {x: 0.9999999, y: 0.9999998, z: 0.99999994}
+    - name: handIK.R_end
+      parentName: handIK.R
+      position: {x: -0, y: 0.0009465, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: waist
+      parentName: Armature
+      position: {x: 3.4924594e-11, y: 6.9955397e-10, z: 0.0016899824}
+      rotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071067}
+      scale: {x: 1, y: 1, z: 1}
+    - name: leg.L
+      parentName: waist
+      position: {x: 0.00118, y: 0.0004965487, z: 0}
+      rotation: {x: 0.7070763, y: 0.0065759216, z: 0.7070762, w: -0.0065759225}
+      scale: {x: 0.99999636, y: 0.99999994, z: 0.99999994}
+    - name: leg.L_end
+      parentName: leg.L
+      position: {x: -0, y: 0.0020827411, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: leg.R
+      parentName: waist
+      position: {x: -0.00118, y: 0.0004965487, z: 0}
+      rotation: {x: 0.7070763, y: -0.0065759216, z: -0.7070762, w: -0.0065759225}
+      scale: {x: 0.99999636, y: 0.99999994, z: 0.99999994}
+    - name: leg.R_end
+      parentName: leg.R
+      position: {x: -0, y: 0.0020827411, z: 0}
+      rotation: {x: 0, y: -0, z: -0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Bocchi Skirt
+      parentName: cutie bocchi(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
+      scale: {x: 100, y: 100, z: 100}
+    - name: Cutie Roll
+      parentName: cutie bocchi(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
+      scale: {x: 100, y: 100, z: 100}
+    - name: Face
+      parentName: cutie bocchi(Clone)
+      position: {x: -0, y: 0, z: 0}
+      rotation: {x: -0.7071068, y: 0, z: -0, w: 0.7071067}
+      scale: {x: 100, y: 100, z: 100}
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 1
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 2
+  humanoidOversampling: 1
+  avatarSetup: 1
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
