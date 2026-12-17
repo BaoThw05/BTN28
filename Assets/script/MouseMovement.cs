@@ -50,4 +50,11 @@ public class MouseMovement : MonoBehaviour
         transform.localRotation = Quaternion.Euler(xRotation, YRotation, 0f);
 
     }
+
+    public void SyncLookAnglesToCamera()
+    {
+        Vector3 angles = transform.localEulerAngles;
+        xRotation = angles.x > 180f ? angles.x - 360f : angles.x;
+        YRotation = angles.y;
+    }
 }

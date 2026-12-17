@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
+[RequireComponent(typeof(TutorialManager))]
 public class PlayerOrderInteraction : MonoBehaviour
 {
     [Header("Interaction")]
@@ -15,7 +16,11 @@ public class PlayerOrderInteraction : MonoBehaviour
 
     [Header("Preparation animation (optional)")]
     [SerializeField] private Animator preparationAnimator;
-    [SerializeField] private float choppingDuration = 4f;
+    [SerializeField, Min(0.1f)] private float choppingDuration = 2.5f;
+    [SerializeField, Min(0.1f)] private float meatCookDuration = 4f;
+    [SerializeField, Min(0.1f)] private float meatBurnWindow = 6f;
+    [SerializeField] private GameObject cartoonSmokeBurstPrefab;
+    [SerializeField] private GameObject burntMeatFirePrefab;
 
     [Header("Restaurant Prefabs (giữ model gốc)")]
     [SerializeField] private GameObject bunCratePrefab;
@@ -36,6 +41,7 @@ public class PlayerOrderInteraction : MonoBehaviour
     [SerializeField] private GameObject assembledBurgerPrefab;
     [SerializeField] private GameObject packagedBurgerPrefab;
     [SerializeField] private GameObject servingTrayPrefab;
+    [SerializeField] private GameObject trashBinPrefab;
 
     [Header("Money")]
     [SerializeField] private int startingMoney;
@@ -63,6 +69,8 @@ public class PlayerOrderInteraction : MonoBehaviour
     private float meatBurnTimer;
     private GameObject panMeatVisual;
     private Renderer panMeatRenderer;
+    private CookingStation activePanStation;
+    private float smokeBurstTimer;
     private string actionMessage;
     private float actionMessageUntil;
 
@@ -85,6 +93,9 @@ public class PlayerOrderInteraction : MonoBehaviour
         economy.Changed += UpdateMoneyText;
         UpdateMoneyText();
         ConfigureCookingStations();
+        if (GetComponent<TutorialManager>() == null)
+            gameObject.AddComponent<TutorialManager>();
+
     }
 
     private void OnDestroy()
@@ -111,21 +122,19 @@ public class PlayerOrderInteraction : MonoBehaviour
             });
         }
         ConfigureStation("pan_B", CookingStation.StationType.Pan);
+        ConfigureTrashBin();
 
-        GameObject[] assemblyLids =
-        {
-            GameObject.Find("crate_lid"),
-            GameObject.Find("crate_lid (1)")
-        };
-        foreach (GameObject lid in assemblyLids)
-        {
-            if (lid == null)
-                continue;
+        // Use one assembly target only. Registering both duplicate crate lids as
+        // stations lets the nearer lid steal clicks intended for crate_lid (1).
+        GameObject assemblyLid = GameObject.Find("crate_lid (1)");
+        if (assemblyLid == null)
+            assemblyLid = GameObject.Find("crate_lid");
 
-            if (this.assemblyTable == null)
-                this.assemblyTable = lid.transform;
-            GetOrAddStation(lid, CookingStation.StationType.AssemblyTable);
-            EnsureClickableSurfaceCollider(lid);
+        if (assemblyLid != null)
+        {
+            assemblyTable = assemblyLid.transform;
+            GetOrAddStation(assemblyLid, CookingStation.StationType.AssemblyTable);
+            EnsureClickableSurfaceCollider(assemblyLid);
         }
 
         GameObject cuttingBoardObject = GameObject.Find("cuttingboard");
@@ -158,6 +167,41 @@ public class PlayerOrderInteraction : MonoBehaviour
         else
         {
             GetOrAddStation(bunCrate, CookingStation.StationType.BunCrate);
+        }
+    }
+
+    private void ConfigureTrashBin()
+    {
+        // Prefer the waste bin already placed in the Kitchen scene.
+        GameObject bin = GameObject.Find("waste bin_004");
+        if (bin == null)
+            bin = GameObject.Find("waste bin_003");
+        if (bin == null && trashBinPrefab != null)
+        {
+            GameObject stove = GameObject.Find("stove_multi");
+            GameObject kitchenRoot = GameObject.Find("Kitchen");
+            Vector3 position = stove != null
+                ? stove.transform.position - stove.transform.right * 1.6f
+                : transform.position - transform.forward * 1.5f;
+            bin = Instantiate(trashBinPrefab, position, Quaternion.identity);
+            bin.name = "waste bin_004";
+            if (kitchenRoot != null)
+                bin.transform.SetParent(kitchenRoot.transform, true);
+
+            // Place the bin on the floor at the chosen spot when the floor has a collider.
+            Vector3 rayOrigin = position + Vector3.up * 3f;
+            if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit floorHit, 8f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                Bounds binBounds = GetBounds(bin.transform);
+                bin.transform.position += Vector3.up * (floorHit.point.y - binBounds.min.y);
+            }
+        }
+
+        if (bin != null)
+        {
+            GetOrAddStation(bin, CookingStation.StationType.TrashBin);
+            EnsureClickableSurfaceCollider(bin);
         }
     }
 
@@ -207,7 +251,8 @@ public class PlayerOrderInteraction : MonoBehaviour
     private void Update()
     {
         UpdateMeatCooking();
-        if (FridgeUI.IsOpen || isChopping)
+        UpdateCartoonSmoke();
+        if (FridgeUI.IsOpen || isChopping || TutorialManager.IsDialogueOpen)
             return;
         bool pressedInteract = Input.GetKeyDown(KeyCode.E);
         bool clicked = Input.GetMouseButtonDown(0);
@@ -294,6 +339,12 @@ public class PlayerOrderInteraction : MonoBehaviour
 
     public void InteractWithStation(CookingStation station)
     {
+        if (!TutorialManager.CanUseStation(station.Type, carriedIngredient))
+        {
+            ShowActionMessage("Hãy làm theo hướng dẫn hiện trên màn hình trước nhé.", 2f);
+            return;
+        }
+
         switch (station.Type)
         {
             case CookingStation.StationType.Fridge:
@@ -320,7 +371,53 @@ public class PlayerOrderInteraction : MonoBehaviour
             case CookingStation.StationType.Pan:
                 UsePan(station);
                 break;
+            case CookingStation.StationType.TrashBin:
+                DiscardCarriedItem();
+                break;
         }
+    }
+
+    private void DiscardCarriedItem()
+    {
+        if (!string.IsNullOrEmpty(carriedIngredient))
+        {
+            ingredients.Remove(carriedIngredient);
+            ingredientsOnCuttingBoard.Remove(carriedIngredient);
+            if (carriedIngredientVisual != null)
+                Destroy(carriedIngredientVisual);
+            carriedIngredientVisual = null;
+            carriedIngredient = null;
+            ShowActionMessage("Đã vứt nguyên liệu vào thùng rác.", 2f);
+            return;
+        }
+
+        if (HasFood)
+        {
+            if (carriedVisual != null)
+                Destroy(carriedVisual);
+            carriedVisual = null;
+            carriedFood = null;
+            ShowActionMessage("Đã vứt món ăn vào thùng rác.", 2f);
+            return;
+        }
+
+        if (meatOnPan && panMeatVisual != null)
+        {
+            Destroy(panMeatVisual);
+            panMeatVisual = null;
+            panMeatRenderer = null;
+            activePanStation = null;
+            meatOnPan = false;
+            meatCooked = false;
+            meatBurnt = false;
+            ingredients.Remove("RawMeat");
+            ingredients.Remove("CookedMeat");
+            ingredients.Remove("BurntMeat");
+            ShowActionMessage("Đã vứt miếng thịt trong chảo.", 2f);
+            return;
+        }
+
+        ShowActionMessage("Hãy cầm món hoặc nguyên liệu muốn vứt trước.", 2f);
     }
 
     private CookingStation FindLookedAtStation()
@@ -355,7 +452,9 @@ public class PlayerOrderInteraction : MonoBehaviour
         if (playerCamera == null)
             return null;
 
-        Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+        Ray ray = Cursor.lockState == CursorLockMode.Locked
+            ? new Ray(playerCamera.transform.position, playerCamera.transform.forward)
+            : playerCamera.ScreenPointToRay(Input.mousePosition);
         RaycastHit[] hits = Physics.RaycastAll(ray, stationLookDistance, Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
@@ -398,12 +497,22 @@ public class PlayerOrderInteraction : MonoBehaviour
 
     public bool TryPickUpFridgeIngredient(string item, GameObject prefab)
     {
+        if (!TutorialManager.CanTakeIngredient(item))
+        {
+            ShowActionMessage("Hãy lấy nguyên liệu đang được mũi tên chỉ dẫn trước.", 2f);
+            return false;
+        }
+
         if (string.IsNullOrEmpty(item) || prefab == null ||
             !string.IsNullOrEmpty(carriedIngredient) || HasFood || ingredients.Contains(item))
             return false;
 
         ingredients.Add(item);
         PickUpIngredient(item, prefab);
+        if (item == "RawMeat")
+            TutorialManager.NotifyRawMeatPickedUp();
+        else
+            TutorialManager.NotifyPrepIngredientPickedUp(item);
         ShowActionMessage("Đã lấy " + IngredientLabel(item) + ". Nhìn tới trạm rồi click chuột trái hoặc nhấn E để đặt.", 3f);
         return true;
     }
@@ -446,8 +555,9 @@ public class PlayerOrderInteraction : MonoBehaviour
             meatOnPan = true;
             meatCooked = false;
             meatBurnt = false;
-            meatCookTimer = 5f;
-            meatBurnTimer = 3f;
+            meatCookTimer = meatCookDuration;
+            meatBurnTimer = meatBurnWindow;
+            activePanStation = station;
             panMeatVisual = carriedIngredientVisual;
             carriedIngredientVisual = null;
             carriedIngredient = null;
@@ -494,9 +604,11 @@ public class PlayerOrderInteraction : MonoBehaviour
                 CarryExistingIngredient("CookedMeat", panMeatVisual);
             }
             ShowActionMessage("Thịt đã chín, click khung giữa để đặt.", 2f);
+            TutorialManager.NotifyMeatTaken();
         }
         panMeatVisual = null;
         panMeatRenderer = null;
+        activePanStation = null;
     }
 
     private void UpdateMeatCooking()
@@ -523,6 +635,95 @@ public class PlayerOrderInteraction : MonoBehaviour
                 ShowActionMessage("Thịt cháy đen! Nhấn E lấy khỏi chảo.", 3f);
             }
         }
+    }
+
+    private void UpdateCartoonSmoke()
+    {
+        GameObject activeEffectPrefab = null;
+        Transform activeSurface = null;
+        bool isBurntFire = false;
+
+        if (isChopping)
+        {
+            activeEffectPrefab = cartoonSmokeBurstPrefab;
+            activeSurface = cuttingBoard;
+        }
+        else if (meatOnPan && meatBurnt && activePanStation != null)
+        {
+            activeEffectPrefab = burntMeatFirePrefab;
+            activeSurface = activePanStation.transform;
+            isBurntFire = true;
+        }
+
+        if (activeEffectPrefab == null || activeSurface == null)
+        {
+            smokeBurstTimer = 0f;
+            return;
+        }
+
+        smokeBurstTimer -= Time.deltaTime;
+        if (smokeBurstTimer > 0f)
+            return;
+
+        smokeBurstTimer = isChopping ? 0.9f : 0.8f;
+        SpawnCartoonSmokeBurst(activeEffectPrefab, activeSurface,
+            isChopping, isBurntFire);
+    }
+
+    private void SpawnCartoonSmokeBurst(GameObject smokePrefab, Transform surface,
+        bool isCuttingBoard, bool isBurntFire)
+    {
+        Bounds bounds = isCuttingBoard ? GetBounds(surface) : GetPanBounds(surface);
+        Vector3 center = new Vector3(bounds.center.x, bounds.max.y + 0.08f, bounds.center.z);
+        float radiusX = isCuttingBoard ? Mathf.Min(bounds.extents.x * 0.62f, 0.4f) : 0.22f;
+        float radiusZ = isCuttingBoard ? Mathf.Min(bounds.extents.z * 0.62f, 0.3f) : 0.22f;
+
+        int burstCount = 2;
+        for (int i = 0; i < burstCount; i++)
+        {
+            float side = i == 0 ? -1f : 1f;
+            Vector3 position = center + new Vector3(
+                side * Random.Range(radiusX * 0.55f, radiusX),
+                Random.Range(0f, 0.08f),
+                Random.Range(-radiusZ, radiusZ));
+            GameObject burst = Instantiate(smokePrefab, position,
+                Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
+            burst.name = isBurntFire ? "BurntMeatFire" : "CartoonSmokeBurst";
+            burst.transform.localScale *= isBurntFire ? 0.38f : 0.32f;
+
+            float lifetime = 0.8f;
+            ParticleSystem[] particleSystems = burst.GetComponentsInChildren<ParticleSystem>(true);
+            foreach (ParticleSystem particleSystem in particleSystems)
+            {
+                ParticleSystem.MainModule main = particleSystem.main;
+                main.loop = false;
+                lifetime = Mathf.Max(lifetime, main.duration + main.startLifetime.constantMax);
+                particleSystem.Play(true);
+            }
+            Destroy(burst, lifetime + 0.25f);
+        }
+    }
+
+    private static Bounds GetPanBounds(Transform pan)
+    {
+        Bounds bounds = GetBounds(pan);
+        Renderer[] renderers = pan.GetComponentsInChildren<Renderer>(true);
+        float largestRoundPart = 0f;
+        foreach (Renderer candidate in renderers)
+        {
+            if (candidate == null || !candidate.enabled)
+                continue;
+
+            Bounds candidateBounds = candidate.bounds;
+            float wide = Mathf.Max(candidateBounds.size.x, candidateBounds.size.z);
+            float narrow = Mathf.Min(candidateBounds.size.x, candidateBounds.size.z);
+            if (wide > 0.001f && narrow / wide >= 0.72f && narrow > largestRoundPart)
+            {
+                largestRoundPart = narrow;
+                bounds = candidateBounds;
+            }
+        }
+        return bounds;
     }
 
     private void MoveVisualToPan(GameObject meatVisual, CookingStation station)
@@ -634,6 +835,8 @@ public class PlayerOrderInteraction : MonoBehaviour
             ingredientVisuals[carriedIngredient] = PlaceVisualOnSurface(carriedIngredient, carriedIngredientVisual, assemblyTable);
         ingredients.Add(carriedIngredient);
         ArrangeBurgerLayersOnLid();
+        if (carriedIngredient == "CookedMeat")
+            TutorialManager.NotifyCookedMeatPlaced();
         ShowActionMessage("Đã đặt " + IngredientLabel(carriedIngredient) + " lên nắp thùng để ráp burger.", 2f);
         carriedIngredient = null;
         carriedIngredientVisual = null;
@@ -661,6 +864,7 @@ public class PlayerOrderInteraction : MonoBehaviour
         }
         ingredientsOnCuttingBoard.Add(item);
         ingredients.Add(item);
+        TutorialManager.NotifyToppingPlacedOnBoard(item);
         ShowActionMessage("Đặt " + IngredientLabel(item) + " lên thớt. Nhấn E để dùng dao thái.", 2.5f);
         carriedIngredient = null;
         carriedIngredientVisual = null;
@@ -772,7 +976,9 @@ public class PlayerOrderInteraction : MonoBehaviour
             GameObject choppedVisual = choppedPrefab != null ? InstantiatePrefab(choppedPrefab) : null;
             if (choppedVisual != null)
             {
-                Transform resultSurface = cuttingBoard != null ? cuttingBoard : assemblyTable;
+                // Chopping finishes on the cutting board. The player picks up
+                // the prepared ingredient and carries it to the crate lid.
+                Transform resultSurface = cuttingBoard;
                 if (resultSurface != null)
                     choppedVisual = PlaceVisualOnSurface(choppedItem, choppedVisual, resultSurface);
                 else
@@ -798,6 +1004,7 @@ public class PlayerOrderInteraction : MonoBehaviour
             movement.enabled = movementWasEnabled;
 
         ShowActionMessage("Da thai xong " + IngredientLabel(rawItem) + ".", 2f);
+        TutorialManager.NotifyIngredientChopped(rawItem);
         isChopping = false;
     }
 
@@ -901,15 +1108,42 @@ public class PlayerOrderInteraction : MonoBehaviour
 
     private static void EnsureClickableSurfaceCollider(GameObject surface)
     {
-        if (surface == null || surface.GetComponentInChildren<Collider>(true) != null)
+        if (surface == null)
             return;
 
-        Bounds bounds = GetBounds(surface.transform);
-        BoxCollider box = surface.AddComponent<BoxCollider>();
-        box.center = surface.transform.InverseTransformPoint(bounds.center);
-        Vector3 localSize = surface.transform.InverseTransformVector(bounds.size);
-        box.size = new Vector3(Mathf.Max(0.1f, Mathf.Abs(localSize.x)),
-            Mathf.Max(0.1f, Mathf.Abs(localSize.y)), Mathf.Max(0.1f, Mathf.Abs(localSize.z)));
+        Renderer[] renderers = surface.GetComponentsInChildren<Renderer>(true);
+        if (renderers.Length == 0)
+            return;
+
+        // Always put a collider on the station root. A child collider might only
+        // cover a small decorative part and can make the tabletop impossible to click.
+        BoxCollider box = surface.GetComponent<BoxCollider>();
+        if (box == null)
+            box = surface.AddComponent<BoxCollider>();
+
+        Bounds worldBounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            worldBounds.Encapsulate(renderers[i].bounds);
+
+        Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        Vector3 max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+        Vector3 center = worldBounds.center;
+        Vector3 extents = worldBounds.extents;
+        for (int x = -1; x <= 1; x += 2)
+        for (int y = -1; y <= 1; y += 2)
+        for (int z = -1; z <= 1; z += 2)
+        {
+            Vector3 corner = center + Vector3.Scale(extents, new Vector3(x, y, z));
+            Vector3 localCorner = surface.transform.InverseTransformPoint(corner);
+            min = Vector3.Min(min, localCorner);
+            max = Vector3.Max(max, localCorner);
+        }
+
+        box.center = (min + max) * 0.5f;
+        Vector3 size = max - min;
+        box.size = new Vector3(Mathf.Max(0.1f, size.x), Mathf.Max(0.08f, size.y), Mathf.Max(0.1f, size.z));
+        box.isTrigger = false;
+        box.enabled = true;
     }
 
     private GameObject PlaceVisualOnSurface(string item, GameObject visual, Transform surface)
@@ -1072,7 +1306,7 @@ public class PlayerOrderInteraction : MonoBehaviour
             return "Burger";
         if (lettuce && tomato && !onion && !cheese)
             return "BurgerLettuceTomato";
-        if (cheese && !lettuce && !tomato && !onion)
+        if (cheese && !tomato && !onion)
             return "CheeseBurger";
         if (!lettuce && !tomato && !onion && !cheese)
             return "BeefBurger";
@@ -1107,7 +1341,7 @@ public class PlayerOrderInteraction : MonoBehaviour
 
     private bool TryPickUpFood()
     {
-        if (playerCamera == null)
+        if (playerCamera == null || !TutorialManager.CanPickUpFood)
             return false;
         Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
         RaycastHit[] hits = Physics.RaycastAll(ray, foodPickupDistance, Physics.DefaultRaycastLayers,
@@ -1127,6 +1361,7 @@ public class PlayerOrderInteraction : MonoBehaviour
             foreach (Collider itemCollider in carriedVisual.GetComponentsInChildren<Collider>(true))
                 itemCollider.enabled = false;
             ShowActionMessage("Đã lấy " + carriedFood + ".", 2f);
+            TutorialManager.NotifyBurgerPickedUp();
             return true;
         }
         return false;
@@ -1151,6 +1386,8 @@ public class PlayerOrderInteraction : MonoBehaviour
                     continue;
 
                 string item = entry.Key;
+                if (!TutorialManager.CanPickUpPlacedIngredient(item))
+                    continue;
                 ingredients.Remove(item);
                 ingredientsOnCuttingBoard.Remove(item);
                 carriedIngredientOriginalScale = visual.transform.localScale;
@@ -1194,7 +1431,9 @@ public class PlayerOrderInteraction : MonoBehaviour
         if (playerCamera == null)
             return null;
 
-        Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+        Ray ray = Cursor.lockState == CursorLockMode.Locked
+            ? new Ray(playerCamera.transform.position, playerCamera.transform.forward)
+            : playerCamera.ScreenPointToRay(Input.mousePosition);
         RaycastHit[] hits = Physics.RaycastAll(ray, customerLookDistance, Physics.DefaultRaycastLayers,
             QueryTriggerInteraction.Ignore);
         System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));

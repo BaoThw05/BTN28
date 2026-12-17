@@ -5,8 +5,8 @@ public class GameController : MonoBehaviour
 {
     [SerializeField] private GameObject escObject;
     [SerializeField] private bool hideOnStart = true;
-
     private bool isOpen;
+    private bool cursorToggleOpen;
 
     private void Start()
     {
@@ -35,6 +35,26 @@ public class GameController : MonoBehaviour
                 isOpen = false;
                 CursorUIState.ForceLockCursor();
             }
+            return;
+        }
+
+        if (cursorToggleOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.I))
+            {
+                cursorToggleOpen = false;
+                CursorUIState.ReleaseFreeCursor(this);
+            }
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.I))
+        {
+            if (FridgeUI.IsOpen || TutorialManager.IsDialogueOpen || CursorUIState.IsUIOpen)
+                return;
+
+            cursorToggleOpen = true;
+            CursorUIState.RequestFreeCursor(this);
             return;
         }
 
