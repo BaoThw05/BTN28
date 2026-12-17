@@ -17,6 +17,12 @@ public class MainMenu : MonoBehaviour
     {
         // Scene gameplay sẽ khóa chuột để điều khiển camera.
         CursorUIState.ForceLockCursor();
+        PlayerEconomy.ResetSessionMoney();
+        TimeController.ResetSessionProgress();
+        PlayerPrefs.DeleteKey("HasCamera");
+        PlayerPrefs.DeleteKey("FarmShopTutorialPending");
+        PlayerPrefs.DeleteKey("FarmShopTutorialStage");
+        PlayerPrefs.Save();
         SceneManager.LoadScene("Kitchen");
     }
 }

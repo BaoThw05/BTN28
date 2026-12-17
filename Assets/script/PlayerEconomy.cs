@@ -5,7 +5,9 @@ using UnityEngine;
 /// <summary>Tiền và số lượng vật phẩm của người chơi trong phiên chơi hiện tại.</summary>
 public class PlayerEconomy : MonoBehaviour
 {
+    private const string MoneyPlayerPrefsKey = "BurgerMoney";
     public static PlayerEconomy Instance { get; private set; }
+    private static bool sessionInitialized;
 
     [Min(0)] public int startingMoney = 100;
     public int Money { get; private set; }
@@ -24,7 +26,11 @@ public class PlayerEconomy : MonoBehaviour
             return;
         }
         Instance = this;
-        Money = startingMoney;
+        Money = sessionInitialized && PlayerPrefs.HasKey(MoneyPlayerPrefsKey)
+            ? Mathf.Max(0, PlayerPrefs.GetInt(MoneyPlayerPrefsKey))
+            : Mathf.Max(0, startingMoney);
+        sessionInitialized = true;
+        SaveMoney();
     }
 
     private void OnDestroy()
@@ -52,6 +58,7 @@ public class PlayerEconomy : MonoBehaviour
         if (currentCount == 0) inventoryOrder.Add(item);
         Money -= (int)totalPrice;
         inventory[item] = currentCount + quantity;
+        SaveMoney();
         Changed?.Invoke();
         return true;
     }
@@ -107,6 +114,16 @@ public class PlayerEconomy : MonoBehaviour
     {
         if (amount < 0 || Money > int.MaxValue - amount) return false;
         Money += amount;
+        SaveMoney();
+        Changed?.Invoke();
+        return true;
+    }
+
+    public bool TrySpendMoney(int amount)
+    {
+        if (amount < 0 || Money < amount) return false;
+        Money -= amount;
+        SaveMoney();
         Changed?.Invoke();
         return true;
     }
@@ -115,6 +132,19 @@ public class PlayerEconomy : MonoBehaviour
     public void InitializeMoney(int amount)
     {
         Money = Mathf.Max(0, amount);
+        SaveMoney();
         Changed?.Invoke();
+    }
+
+    public static void ResetSessionMoney()
+    {
+        PlayerPrefs.DeleteKey(MoneyPlayerPrefsKey);
+        sessionInitialized = false;
+    }
+
+    private void SaveMoney()
+    {
+        PlayerPrefs.SetInt(MoneyPlayerPrefsKey, Money);
+        PlayerPrefs.Save();
     }
 }

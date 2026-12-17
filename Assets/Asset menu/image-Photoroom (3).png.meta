@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: e2ca8e5a6105649469dfadfcfa3dfa65
+guid: 93398575f34ca3943a5fb5e5ec6be9e8
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -113,10 +113,10 @@ TextureImporter:
       name: image-Photoroom (3)_0
       rect:
         serializedVersion: 2
-        x: 125
-        y: 188
-        width: 485
-        height: 360
+        x: 84
+        y: 148
+        width: 400
+        height: 270
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -125,8 +125,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: 0
       bones: []
-      spriteID: 2ce165fe70255ff4b983face06a02824
-      internalID: 1694064858
+      spriteID: a663c13a873cdcc4eb3a7b1019d25035
+      internalID: 181159533
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 8799c0cea2483f64e8a01f48f43e20ec
+    spriteID: 14460af9a5ae28842a43663105dae547
     internalID: 0
     vertices: []
     indices: 
@@ -147,7 +147,7 @@ TextureImporter:
       - key: SpriteEditor.SliceSettings
         value: '{"sliceOnImport":false,"gridCellCount":{"x":1.0,"y":1.0},"gridSpriteSize":{"x":64.0,"y":64.0},"gridSpriteOffset":{"x":0.0,"y":0.0},"gridSpritePadding":{"x":0.0,"y":0.0},"pivot":{"x":0.5,"y":0.5},"pivotPixels":{"x":0.0,"y":0.0},"autoSlicingMethod":0,"spriteAlignment":0,"pivotUnitMode":0,"slicingType":0,"keepEmptyRects":false,"isAlternate":false}'
     nameFileIdTable:
-      image-Photoroom (3)_0: 1694064858
+      image-Photoroom (3)_0: 181159533
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

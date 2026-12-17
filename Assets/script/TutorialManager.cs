@@ -7,9 +7,12 @@ using TMPro;
 /// <summary>Guides the player through the first burger using dialogue, camera hints and a world arrow.</summary>
 public class TutorialManager : MonoBehaviour
 {
-    private enum Step { IntroNPC, CheckOrder, GrillMeat, PlaceCookedMeat, GatherToppings, ChopVeggies, AssembleBurger, ServeCustomer, Completed }
+    private const float FarmerModelYawOffset = 87.824f;
+    private enum Step { IntroNPC, CheckOrder, GrillMeat, PlaceCookedMeat, GatherToppings, ChopVeggies, AssembleBurger, ServeCustomer, CoffeeMachine, CoffeeBrewing, FarmTrip, FarmerWarning, Completed }
 
     private const string CompletedKey = "IsBurgerTutorialDone";
+    private const string CoffeeTutorialDoneKey = "IsDayTwoCoffeeTutorialDone";
+    private const string FarmShopTutorialPendingKey = "FarmShopTutorialPending";
     private static TutorialManager instance;
 
     [Header("Dialogue UI (auto-found by name)")]
@@ -36,6 +39,19 @@ public class TutorialManager : MonoBehaviour
     private Step step;
     private bool available;
     private bool tutorialActive;
+    private bool coffeeTutorialActive;
+    private bool coffeeTutorialStartQueued;
+    private System.Action coffeeTutorialCompleted;
+    private System.Action farmerWarningCompleted;
+    private GameObject farmerWarningInstance;
+    private Coroutine farmerApproachRoutine;
+    private Transform farmerLookTarget;
+    private bool farmerWarningSecondLine;
+    private bool farmerPreviousMovementEnabled;
+    private bool farmerPreviousMouseEnabled;
+    private Vector3 farmerPreviousCameraPosition;
+    private Quaternion farmerPreviousCameraRotation;
+    private float farmerPreviousCameraFov;
     private bool dialogueOpen;
     private bool modalWasMovementEnabled;
     private bool movementWasEnabled;
@@ -52,6 +68,312 @@ public class TutorialManager : MonoBehaviour
     public static bool IsDialogueOpen => instance != null && instance.dialogueOpen;
     public static bool IsTutorialActive => instance != null && instance.available && instance.tutorialActive;
     public static bool IsCheckingOrderTutorial => IsTutorialActive && instance.step == Step.CheckOrder;
+    public static bool IsCoffeeTutorialComplete => PlayerPrefs.GetInt(CoffeeTutorialDoneKey, 0) == 1;
+
+    public static void BeginCoffeeTutorial(System.Action onComplete)
+    {
+        if (IsCoffeeTutorialComplete)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        if (instance == null)
+            instance = FindObjectOfType<TutorialManager>();
+        if (instance == null)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        if (instance.coffeeTutorialActive || instance.coffeeTutorialStartQueued)
+            return;
+
+        instance.coffeeTutorialStartQueued = true;
+        instance.StartCoroutine(instance.WaitForCoffeeTutorialUI(onComplete));
+    }
+
+    private IEnumerator WaitForCoffeeTutorialUI(System.Action onComplete)
+    {
+        float elapsed = 0f;
+        while (!available && elapsed < 10f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            yield return null;
+        }
+
+        coffeeTutorialStartQueued = false;
+        if (IsCoffeeTutorialComplete)
+        {
+            onComplete?.Invoke();
+            yield break;
+        }
+        if (!available)
+        {
+            Debug.LogWarning("Không thể mở hướng dẫn cà phê vì chưa tìm thấy DialoguePanel.", this);
+            onComplete?.Invoke();
+            yield break;
+        }
+
+        StartCoffeeTutorial(onComplete);
+    }
+
+    public static void PlayFarmerWarning(GameObject farmerPrefab, System.Action onComplete)
+    {
+        if (instance == null || !instance.available)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+        instance.StartFarmerWarning(farmerPrefab, onComplete);
+    }
+
+    private void StartFarmerWarning(GameObject farmerPrefab, System.Action onComplete)
+    {
+        farmerWarningCompleted = onComplete;
+        farmerWarningSecondLine = false;
+        step = Step.FarmerWarning;
+        tutorialActive = true;
+        dialogueOpen = true;
+        farmerPreviousMovementEnabled = playerMovement != null && playerMovement.enabled;
+        farmerPreviousMouseEnabled = mouseMovement != null && mouseMovement.enabled;
+        if (playerMovement != null)
+            playerMovement.enabled = false;
+        if (mouseMovement != null)
+            mouseMovement.enabled = false;
+        CursorUIState.RequestFreeCursor(this);
+
+        if (playerCamera != null)
+        {
+            farmerPreviousCameraPosition = playerCamera.transform.position;
+            farmerPreviousCameraRotation = playerCamera.transform.rotation;
+            farmerPreviousCameraFov = playerCamera.fieldOfView;
+        }
+
+        if (farmerPrefab != null)
+        {
+            farmerLookTarget = playerMovement != null
+                ? playerMovement.transform
+                : playerCamera != null ? playerCamera.transform : transform;
+            Vector3 playerPosition = farmerLookTarget.position;
+            Transform orderPoint = FindNamedObject("OrderPoint")?.transform;
+            Vector3 fallbackForward = playerCamera != null ? playerCamera.transform.forward : farmerLookTarget.forward;
+            fallbackForward.y = 0f;
+            if (fallbackForward.sqrMagnitude < 0.001f)
+                fallbackForward = farmerLookTarget.forward;
+            fallbackForward.Normalize();
+            Vector3 arrivalPosition = orderPoint != null
+                ? orderPoint.position
+                : playerPosition + fallbackForward * 2.8f;
+            if (orderPoint != null && playerCamera != null)
+            {
+                Vector3 sideOffset = playerCamera.transform.right;
+                sideOffset.y = 0f;
+                if (sideOffset.sqrMagnitude > 0.001f)
+                    arrivalPosition += sideOffset.normalized * 1.6f;
+            }
+            arrivalPosition.y = playerPosition.y;
+            Vector3 towardPlayer = playerPosition - arrivalPosition;
+            towardPlayer.y = 0f;
+            if (towardPlayer.sqrMagnitude < 0.001f)
+                towardPlayer = -(playerCamera != null ? playerCamera.transform.forward : farmerLookTarget.forward);
+            towardPlayer.Normalize();
+            Vector3 spawnPosition = arrivalPosition - towardPlayer * 3.4f;
+            Quaternion facingPlayer = Quaternion.LookRotation(towardPlayer, Vector3.up) *
+                                      Quaternion.Euler(0f, FarmerModelYawOffset, 0f);
+            farmerWarningInstance = Instantiate(farmerPrefab, spawnPosition, facingPlayer);
+            farmerWarningInstance.transform.localScale = Vector3.one * 2f;
+            SetArrow(null);
+            HideUI();
+            farmerApproachRoutine = StartCoroutine(ApproachFarmer(arrivalPosition));
+            return;
+        }
+
+        ShowFarmerGreeting();
+    }
+
+    private IEnumerator ApproachFarmer(Vector3 arrivalPosition)
+    {
+        if (farmerWarningInstance == null)
+            yield break;
+
+        Vector3 startPosition = farmerWarningInstance.transform.position;
+        Quaternion startRotation = farmerWarningInstance.transform.rotation;
+        float elapsed = 0f;
+        const float walkDuration = 1.8f;
+        while (elapsed < walkDuration && farmerWarningInstance != null)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / walkDuration));
+            farmerWarningInstance.transform.position = Vector3.Lerp(startPosition, arrivalPosition, progress);
+            Vector3 faceDirection = farmerLookTarget != null
+                ? farmerLookTarget.position - farmerWarningInstance.transform.position
+                : Vector3.zero;
+            faceDirection.y = 0f;
+            if (faceDirection.sqrMagnitude > 0.001f)
+                farmerWarningInstance.transform.rotation = Quaternion.LookRotation(faceDirection, Vector3.up) *
+                                                          Quaternion.Euler(0f, FarmerModelYawOffset, 0f);
+            else
+                farmerWarningInstance.transform.rotation = startRotation;
+            yield return null;
+        }
+
+        if (farmerWarningInstance != null)
+        {
+            farmerWarningInstance.transform.position = arrivalPosition;
+            ShowFarmerGreeting();
+        }
+        farmerApproachRoutine = null;
+    }
+
+    private void ShowFarmerGreeting()
+    {
+        SetDialogue("Bạn", "Ông chủ nông trại, có chuyện gì vậy?", true);
+        SetArrow(null);
+        if (farmerWarningInstance != null)
+        {
+            Transform faceFocus = farmerWarningInstance.transform.Find("FarmerFocusPoint");
+            if (faceFocus == null)
+            {
+                GameObject focusObject = new GameObject("FarmerFocusPoint");
+                faceFocus = focusObject.transform;
+                faceFocus.SetParent(farmerWarningInstance.transform, false);
+                faceFocus.localPosition = new Vector3(0f, 0.75f, 0f);
+            }
+            StartFocus(faceFocus, introFov, false, true);
+        }
+    }
+
+    private void FinishFarmerWarning()
+    {
+        HideUI();
+        SetArrow(null);
+        if (focusRoutine != null)
+        {
+            StopCoroutine(focusRoutine);
+            focusRoutine = null;
+        }
+        if (farmerApproachRoutine != null)
+        {
+            StopCoroutine(farmerApproachRoutine);
+            farmerApproachRoutine = null;
+        }
+        StartCoroutine(RestoreFarmerWarningCamera());
+    }
+
+    private IEnumerator RestoreFarmerWarningCamera()
+    {
+        if (playerCamera != null)
+        {
+            Vector3 startPosition = playerCamera.transform.position;
+            Quaternion startRotation = playerCamera.transform.rotation;
+            float startFov = playerCamera.fieldOfView;
+            float elapsed = 0f;
+            while (elapsed < focusDuration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / Mathf.Max(0.01f, focusDuration)));
+                playerCamera.transform.position = Vector3.Lerp(startPosition, farmerPreviousCameraPosition, t);
+                playerCamera.transform.rotation = Quaternion.Slerp(startRotation, farmerPreviousCameraRotation, t);
+                playerCamera.fieldOfView = Mathf.Lerp(startFov, farmerPreviousCameraFov, t);
+                yield return null;
+            }
+            playerCamera.transform.position = farmerPreviousCameraPosition;
+            playerCamera.transform.rotation = farmerPreviousCameraRotation;
+            playerCamera.fieldOfView = farmerPreviousCameraFov;
+        }
+
+        if (farmerWarningInstance != null)
+            Destroy(farmerWarningInstance);
+        farmerWarningInstance = null;
+        dialogueOpen = false;
+        tutorialActive = false;
+        CursorUIState.ReleaseFreeCursor(this);
+        if (playerMovement != null)
+            playerMovement.enabled = farmerPreviousMovementEnabled;
+        if (mouseMovement != null)
+        {
+            mouseMovement.enabled = farmerPreviousMouseEnabled;
+            mouseMovement.SyncLookAnglesToCamera();
+        }
+        System.Action callback = farmerWarningCompleted;
+        farmerWarningCompleted = null;
+        callback?.Invoke();
+    }
+
+    private void StartCoffeeTutorial(System.Action onComplete)
+    {
+        coffeeTutorialStartQueued = false;
+        coffeeTutorialCompleted = onComplete;
+        coffeeTutorialActive = true;
+        tutorialActive = true;
+        movementWasEnabled = playerMovement != null && playerMovement.enabled;
+        modalWasMovementEnabled = movementWasEnabled;
+        GameObject machine = FindNamedObject("Cafe_Coffee_Machine_1");
+        Transform focus = machine != null ? machine.transform : FindFocus("CoffeeMachine");
+        StartObjective(Step.CoffeeMachine,
+            "Ngày 2 bắt đầu! Hôm nay có 4 khách. Hãy tới máy pha cà phê, bấm E hoặc click để pha món mới nhé.",
+            "CoffeeMachine", "CoffeeMachine", focus);
+    }
+
+    private void CompleteCoffeeTutorial()
+    {
+        if (focusRoutine != null)
+        {
+            StopCoroutine(focusRoutine);
+            focusRoutine = null;
+        }
+        tutorialActive = false;
+        coffeeTutorialActive = false;
+
+        step = Step.FarmTrip;
+        tutorialActive = true;
+        dialogueOpen = true;
+        if (playerMovement != null)
+            playerMovement.enabled = false;
+        CursorUIState.RequestFreeCursor(this);
+        SetDialogue("Hướng dẫn", "Pha cà phê xong rồi! Bấm Tiếp tục, ra ngoài tới nông trại và mua nguyên liệu cho các món tiếp theo nhé.", true);
+        Transform door = FindNamedObject("doorTown")?.transform;
+        SetArrow(door);
+        if (door != null)
+            StartFocus(door, normalFov, false, false);
+    }
+
+    private void CompleteFarmTripBriefing()
+    {
+        PlayerPrefs.SetInt(CoffeeTutorialDoneKey, 1);
+        PlayerPrefs.SetInt(FarmShopTutorialPendingKey, 1);
+        PlayerPrefs.SetInt("FarmShopTutorialStage", 1);
+        PlayerPrefs.Save();
+        HideUI();
+        SetArrow(null);
+        dialogueOpen = false;
+        tutorialActive = false;
+        step = Step.Completed;
+        CursorUIState.ReleaseFreeCursor(this);
+        if (playerMovement != null)
+            playerMovement.enabled = movementWasEnabled;
+        if (mouseMovement != null)
+            mouseMovement.SyncLookAnglesToCamera();
+        System.Action callback = coffeeTutorialCompleted;
+        coffeeTutorialCompleted = null;
+        callback?.Invoke();
+    }
+
+    public static void NotifyCoffeeBrewingStarted()
+    {
+        if (instance == null || !instance.coffeeTutorialActive || instance.step != Step.CoffeeMachine)
+            return;
+        instance.step = Step.CoffeeBrewing;
+        instance.SetDialogue("Hướng dẫn", "Máy đang pha cà phê. Chờ khói tan để hoàn thành hướng dẫn nhé.", false);
+        instance.SetArrow(null);
+    }
+
+    public static void NotifyCoffeeReady()
+    {
+        if (instance != null && instance.coffeeTutorialActive && instance.step == Step.CoffeeBrewing)
+            instance.CompleteCoffeeTutorial();
+    }
 
     private void Awake()
     {
@@ -67,7 +389,9 @@ public class TutorialManager : MonoBehaviour
     {
         playerCamera = Camera.main;
         mouseMovement = playerCamera != null ? playerCamera.GetComponent<MouseMovement>() : null;
-        playerMovement = GetComponent<PlayerMovement>();
+        if (mouseMovement == null)
+            mouseMovement = FindObjectOfType<MouseMovement>();
+        playerMovement = FindObjectOfType<PlayerMovement>();
         normalFov = playerCamera != null ? playerCamera.fieldOfView : 60f;
         if (playerCamera != null)
         {
@@ -105,6 +429,24 @@ public class TutorialManager : MonoBehaviour
         if (replayButton != null)
             replayButton.onClick.AddListener(ReplayTutorial);
         HideUI();
+
+        // The player can leave for Town and load Kitchen again during the
+        // same day. Do not replay the Day 1 introduction on that return.
+        if (PlayerPrefs.GetInt(CompletedKey, 0) == 1)
+        {
+            tutorialActive = false;
+            return;
+        }
+
+        StartCoroutine(BeginTutorialAfterDayTransition());
+    }
+
+    private IEnumerator BeginTutorialAfterDayTransition()
+    {
+        // Let TimeController.Start display the Day 1 card first.
+        yield return null;
+        while (DayTransitionScreen.IsTransitioning)
+            yield return null;
 
         tutorialActive = true;
         ShowModal(Step.IntroNPC,
@@ -340,6 +682,20 @@ public class TutorialManager : MonoBehaviour
 
     private void ContinueTutorial()
     {
+        if (step == Step.FarmerWarning)
+        {
+            if (!farmerWarningSecondLine)
+            {
+                farmerWarningSecondLine = true;
+                SetDialogue("Chủ nông trại",
+                    "Đêm nay đừng ra ngoài trang trại. Có thứ nguy hiểm đang lảng vảng quanh đây. Hãy ở trong nhà cho tới sáng!",
+                    true);
+            }
+            else
+                FinishFarmerWarning();
+            return;
+        }
+
         switch (step)
         {
             case Step.IntroNPC:
@@ -352,6 +708,9 @@ public class TutorialManager : MonoBehaviour
                 break;
             case Step.Completed:
                 FinishTutorial();
+                break;
+            case Step.FarmTrip:
+                CompleteFarmTripBriefing();
                 break;
         }
     }
@@ -399,6 +758,21 @@ public class TutorialManager : MonoBehaviour
 
     private void SkipTutorial()
     {
+        if (step == Step.FarmerWarning)
+        {
+            FinishFarmerWarning();
+            return;
+        }
+        if (coffeeTutorialActive)
+        {
+            CompleteCoffeeTutorial();
+            return;
+        }
+        if (step == Step.FarmTrip)
+        {
+            CompleteFarmTripBriefing();
+            return;
+        }
         FinishTutorial();
     }
 
@@ -439,7 +813,9 @@ public class TutorialManager : MonoBehaviour
                 focus = FindNamedObject("cuttingboard");
                 break;
             case "Focus_Assembly":
-                focus = FindNamedObject("crate_lid (1)");
+                focus = FindNamedObject("Tray_With_Napkin_Red");
+                if (focus == null)
+                    focus = FindNamedObject("crate_lid (1)");
                 if (focus == null)
                     focus = FindNamedObject("crate_lid");
                 break;
@@ -458,11 +834,12 @@ public class TutorialManager : MonoBehaviour
         string[] candidates;
         switch (name)
         {
+            case "CoffeeMachine": candidates = new[] { "Cafe_Coffee_Machine_1" }; break;
             case "RawMeat": candidates = new[] { "crate_meat", "crate_steak", "crate_ham", "fridge_A_decorated" }; break;
             case "Pan": candidates = new[] { "pan_B" }; break;
             case "Lettuce": candidates = new[] { "crate_lettuce", "Slot_Lettuce", "fridge_A_decorated" }; break;
             case "CuttingBoard": candidates = new[] { "cuttingboard" }; break;
-            case "Assembly": candidates = new[] { "crate_lid (1)", "crate_lid", "kitchentable_A_large" }; break;
+            case "Assembly": candidates = new[] { "Tray_With_Napkin_Red", "crate_lid (1)", "crate_lid", "kitchentable_A_large" }; break;
             case "Customer":
                 CustomerAI customer = FindObjectOfType<CustomerAI>();
                 if (customer != null)
@@ -597,6 +974,9 @@ public class TutorialManager : MonoBehaviour
                        (type == CookingStation.StationType.AssemblyTable && IsChoppedTutorialTopping(carriedIngredient));
             case Step.AssembleBurger:
                 return type == CookingStation.StationType.BunCrate || type == CookingStation.StationType.AssemblyTable;
+            case Step.CoffeeMachine:
+                return type == CookingStation.StationType.CoffeeMachine;
+            case Step.CoffeeBrewing:
             case Step.ServeCustomer:
                 return false;
             default:
