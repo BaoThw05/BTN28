@@ -31,6 +31,8 @@ public class CustomerAI : MonoBehaviour
     [SerializeField] private float orderWaitTime = 60f;
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private int rewardMoney = 10;
+    [Tooltip("Giữ nguyên hướng nhân vật khi NavMeshAgent di chuyển, dùng cho model không có rig xoay.")]
+    [SerializeField] private bool keepAgentFacingForward;
     [SerializeField] private Transform exitPoint;
     [SerializeField] private Transform player;
 
@@ -44,7 +46,10 @@ public class CustomerAI : MonoBehaviour
 
     private OrderState state = OrderState.WalkingToCounter;
     private float remainingWaitTime;
+    private float leavingWaitTimer;
     private Vector3 spawnPosition;
+    private bool isTutorialCustomer;
+    private bool pausedForNextDay;
     private GameObject reviewPopup;
     private GameObject ingredientsPopupCanvas;
     private GameObject ingredientsPanel;
@@ -61,6 +66,11 @@ public class CustomerAI : MonoBehaviour
     }
 
     public string RequestedFood => requestedFood;
+
+    public void SetTutorialOrder(string foodName)
+    {
+        requestedFood = foodName;
+    }
 
     public string[] GetRequiredIngredients()
     {
@@ -83,9 +93,19 @@ public class CustomerAI : MonoBehaviour
 
     private void Start()
     {
-        animator = GetComponent<Animator>();
+        animator = FindCustomerAnimator();
         if (agent == null)
             agent = GetComponent<NavMeshAgent>();
+        if (agent == null || agent.transform != transform)
+            agent = GetComponent<NavMeshAgent>();
+        if (agent == null)
+            agent = gameObject.AddComponent<NavMeshAgent>();
+        if (agent != null && keepAgentFacingForward)
+            agent.updateRotation = false;
+        AlignCustomerAppearanceToGround();
+
+        if (TutorialManager.IsCheckingOrderTutorial)
+            SetTutorialOrder("Burger");
 
         if (player == null)
         {
@@ -100,7 +120,13 @@ public class CustomerAI : MonoBehaviour
         if (orderCanvasObject != null)
             orderCanvasObject.SetActive(false);
 
-        if (agent != null && orderPoint != null)
+        if (agent != null && agent.enabled && !agent.isOnNavMesh &&
+            NavMesh.SamplePosition(transform.position, out NavMeshHit spawnHit, 3f, NavMesh.AllAreas))
+        {
+            agent.Warp(spawnHit.position);
+        }
+
+        if (agent != null && agent.enabled && agent.isOnNavMesh && orderPoint != null)
         {
             agent.SetDestination(orderPoint.position);
             StartWalking();
@@ -111,8 +137,62 @@ public class CustomerAI : MonoBehaviour
         }
     }
 
+    private Animator FindCustomerAnimator()
+    {
+        Animator[] childAnimators = GetComponentsInChildren<Animator>(true);
+        Animator appearanceAnimator = null;
+        foreach (Animator candidate in childAnimators)
+        {
+            if (candidate.transform == transform)
+                continue;
+
+            if (candidate.gameObject.name.Contains("PFB_Chibi_Demo"))
+            {
+                appearanceAnimator = candidate;
+                break;
+            }
+        }
+
+        if (appearanceAnimator != null)
+        {
+            foreach (Renderer childRenderer in GetComponentsInChildren<Renderer>(true))
+            {
+                bool belongsToNewAppearance = childRenderer.transform == appearanceAnimator.transform ||
+                    childRenderer.transform.IsChildOf(appearanceAnimator.transform);
+                if (!belongsToNewAppearance)
+                    childRenderer.enabled = false;
+            }
+            return appearanceAnimator;
+        }
+
+        Animator rootAnimator = GetComponent<Animator>();
+        if (rootAnimator != null)
+            return rootAnimator;
+        return childAnimators.Length > 0 ? childAnimators[0] : null;
+    }
+
+    private void AlignCustomerAppearanceToGround()
+    {
+        if (animator == null || animator.transform == transform)
+            return;
+
+        Renderer[] appearanceRenderers = animator.transform.GetComponentsInChildren<Renderer>(true);
+        if (appearanceRenderers.Length == 0)
+            return;
+
+        Bounds bounds = appearanceRenderers[0].bounds;
+        for (int i = 1; i < appearanceRenderers.Length; i++)
+            bounds.Encapsulate(appearanceRenderers[i].bounds);
+
+        float groundY = agent != null ? agent.transform.position.y + agent.baseOffset : transform.position.y;
+        animator.transform.position += Vector3.up * (groundY - bounds.min.y);
+    }
+
     private void Update()
     {
+        if (pausedForNextDay)
+            return;
+
         if (ingredientsPopupCanvas != null && ingredientsPopupCanvas.activeSelf && Input.GetKeyDown(KeyCode.X))
             ingredientsPopupCanvas.SetActive(false);
 
@@ -121,13 +201,30 @@ public class CustomerAI : MonoBehaviour
 
         if (state == OrderState.Preparing)
         {
-            remainingWaitTime = Mathf.Max(0f, remainingWaitTime - Time.deltaTime);
-            UpdateTimerUI();
-            if (remainingWaitTime <= 0f)
-                FinishOrder(false, null);
+            if (!isTutorialCustomer || !TutorialManager.IsTutorialActive)
+            {
+                remainingWaitTime = Mathf.Max(0f, remainingWaitTime - Time.deltaTime);
+                UpdateTimerUI();
+                if (remainingWaitTime <= 0f)
+                    FinishOrder(false, null);
+            }
         }
-        else if (state == OrderState.Leaving && HasReachedDestination())
+        else if (state == OrderState.Leaving)
         {
+            leavingWaitTimer += Time.deltaTime;
+            if (!HasReachedDestination() && leavingWaitTimer < 3f)
+                return;
+
+            if (isTutorialCustomer && TutorialManager.IsTutorialActive)
+            {
+                TutorialManager.NotifyTutorialCustomerDeparted();
+                return;
+            }
+
+            TimeController timeController = TimeController.Instance;
+            if (timeController != null && timeController.NotifyCustomerFinished(this, !isTutorialCustomer))
+                return;
+
             Destroy(gameObject);
         }
     }
@@ -140,15 +237,20 @@ public class CustomerAI : MonoBehaviour
 
     public void Interact(PlayerOrderInteraction playerInteraction)
     {
-        if (playerInteraction == null || !IsNearPlayer(playerInteraction.transform))
+        if (playerInteraction == null || !IsNearPlayer(playerInteraction.transform) ||
+            !TutorialManager.CanInteractCustomer)
             return;
 
         if (state == OrderState.WaitingForAcceptance)
         {
+            if (TutorialManager.IsTutorialActive)
+                isTutorialCustomer = true;
             state = OrderState.Preparing;
             playerInteraction.AcceptOrder(this);
             remainingWaitTime = Mathf.Max(0f, orderWaitTime);
             ShowOrderDisplay();
+            if (TutorialManager.IsCheckingOrderTutorial)
+                ToggleIngredientsPanel();
             UpdateTimerUI();
             return;
         }
@@ -255,11 +357,16 @@ public class CustomerAI : MonoBehaviour
         if (state == OrderState.Leaving)
             return;
 
+        if (TutorialManager.IsTutorialActive)
+            isTutorialCustomer = true;
+
         state = OrderState.Leaving;
+        leavingWaitTimer = 0f;
         if (success)
         {
             if (playerInteraction != null)
                 playerInteraction.AddMoney(rewardMoney);
+            TutorialManager.NotifyFoodDelivered();
         }
 
         ShowAutomaticReview(success, containsBurntMeat);
@@ -277,9 +384,92 @@ public class CustomerAI : MonoBehaviour
             agent.SetDestination(destination);
             StartWalking();
         }
+        // Update handles departure even when the agent is unavailable so the
+        // next customer still arrives instead of leaving a delayed Destroy queued.
+    }
+
+    public void PauseForNextDay()
+    {
+        pausedForNextDay = true;
+        HideOrderDisplay();
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.ResetPath();
+            agent.isStopped = true;
+        }
+    }
+
+    public void PrepareAsNextGuest(int guestIndex)
+    {
+        string[] names = { "Linh", "An", "Minh", "Mai", "Nam", "Vy" };
+        string[] orders = { "BeefBurger", "CheeseBurger", "BurgerLettuceTomato", "Burger" };
+        customerDisplayName = names[Mathf.Abs(guestIndex) % names.Length];
+        requestedFood = orders[Mathf.Abs(guestIndex) % orders.Length];
+        isTutorialCustomer = false;
+        pausedForNextDay = false;
+        state = OrderState.WalkingToCounter;
+        remainingWaitTime = 0f;
+        if (orderPoint != null)
+        {
+            Vector3 requestedSpawn = orderPoint.position - orderPoint.forward * 1.5f;
+            if (NavMesh.SamplePosition(requestedSpawn, out NavMeshHit spawnHit, 3f, NavMesh.AllAreas))
+                requestedSpawn = spawnHit.position;
+            transform.position = requestedSpawn;
+            spawnPosition = requestedSpawn;
+        }
+        if (orderCanvasObject != null)
+            orderCanvasObject.SetActive(false);
+    }
+
+    public void StartNextGuest(int guestIndex)
+    {
+        pausedForNextDay = false;
+        isTutorialCustomer = false;
+        CancelInvoke(nameof(HideOrderDisplay));
+        if (reviewPopup != null)
+            Destroy(reviewPopup);
+        reviewPopup = null;
+        if (ingredientsPopupCanvas != null)
+            ingredientsPopupCanvas.SetActive(false);
+        if (orderCanvasObject != null)
+            orderCanvasObject.SetActive(false);
+        if (timerSlider != null)
+            timerSlider.gameObject.SetActive(false);
+
+        PrepareAsNextGuest(guestIndex);
+
+        if (agent == null)
+            agent = GetComponent<NavMeshAgent>();
+        if (agent != null && keepAgentFacingForward)
+            agent.updateRotation = false;
+        if (agent != null && agent.enabled)
+        {
+            if (!agent.isOnNavMesh)
+            {
+                if (NavMesh.SamplePosition(spawnPosition, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+                    agent.Warp(hit.position);
+                else
+                    transform.position = spawnPosition;
+            }
+            else
+            {
+                agent.Warp(spawnPosition);
+            }
+            agent.isStopped = false;
+            if (orderPoint != null && agent.isOnNavMesh)
+            {
+                agent.SetDestination(orderPoint.position);
+                StartWalking();
+            }
+            else
+            {
+                ArriveAtCounter();
+            }
+        }
         else
         {
-            Destroy(gameObject, 2f);
+            transform.position = spawnPosition;
+            ArriveAtCounter();
         }
     }
 
@@ -388,7 +578,10 @@ public class CustomerAI : MonoBehaviour
         if (ingredientsPopupCanvas == null)
             return;
 
-        ingredientsPopupCanvas.SetActive(!ingredientsPopupCanvas.activeSelf);
+        bool showIngredients = !ingredientsPopupCanvas.activeSelf;
+        ingredientsPopupCanvas.SetActive(showIngredients);
+        if (showIngredients)
+            TutorialManager.NotifyOrderRecipeShown();
     }
 
     private void CreateIngredientsPanel()
