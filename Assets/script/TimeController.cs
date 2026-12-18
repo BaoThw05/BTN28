@@ -472,8 +472,10 @@ public class TimeController : MonoBehaviour
         suppressNightEndScreen = false;
         suppressNextNightAdvance = false;
         customerWaitingForNextDay = null;
-        Time.timeScale = previousTimeScale;
-        CursorUIState.ReleaseFreeCursor(this);
+        // A normal day transition always resumes active gameplay. The saved
+        // scale may be zero if another pause UI changed it before EndNight.
+        Time.timeScale = 1f;
+        CursorUIState.ForceLockCursor();
 
         PlayerPrefs.SetFloat(NightElapsedPlayerPrefsKey, 0f);
         PlayerPrefs.SetInt(ServedTodayPlayerPrefsKey, 0);
@@ -553,8 +555,8 @@ public class TimeController : MonoBehaviour
         CurrentHour = activeStartHour;
         nightEndPending = false;
         suppressNightEndScreen = false;
-        Time.timeScale = previousTimeScale;
-        CursorUIState.ReleaseFreeCursor(this);
+        Time.timeScale = 1f;
+        CursorUIState.ForceLockCursor();
         UpdateClockText();
         UpdateNightText();
         UpdateDayNight();
