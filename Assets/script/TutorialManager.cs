@@ -120,8 +120,11 @@ public class TutorialManager : MonoBehaviour
 
     public static void PlayFarmerWarning(GameObject farmerPrefab, System.Action onComplete)
     {
+        if (instance == null)
+            instance = FindObjectOfType<TutorialManager>();
         if (instance == null || !instance.available)
         {
+            Debug.LogWarning("Farmer warning skipped because TutorialManager or its dialogue UI is unavailable.");
             onComplete?.Invoke();
             return;
         }
@@ -182,7 +185,7 @@ public class TutorialManager : MonoBehaviour
             Quaternion facingPlayer = Quaternion.LookRotation(towardPlayer, Vector3.up) *
                                       Quaternion.Euler(0f, FarmerModelYawOffset, 0f);
             farmerWarningInstance = Instantiate(farmerPrefab, spawnPosition, facingPlayer);
-            farmerWarningInstance.transform.localScale = Vector3.one * 2f;
+            farmerWarningInstance.transform.localScale = Vector3.one;
             SetArrow(null);
             HideUI();
             farmerApproachRoutine = StartCoroutine(ApproachFarmer(arrivalPosition));

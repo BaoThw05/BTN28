@@ -647,6 +647,7 @@ MonoBehaviour:
   cheeseBurgerImage: {fileID: 21300000, guid: b90701f7d6844034b9cf2cf46ecf5eb1, type: 3}
   beefLettuceTomatoImage: {fileID: 21300000, guid: cee120d861cb4c27bc25630cd321e041, type: 3}
   fullBurgerImage: {fileID: 21300000, guid: 220b980816404178a59550e4cd6beeb4, type: 3}
+  coffeeImage: {fileID: 21300000, guid: c43a87a63e1e4ed8a9856f5a8bb28bd1, type: 3}
   orderWaitTime: 60
   interactionDistance: 10
   rewardMoney: 10

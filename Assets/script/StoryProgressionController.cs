@@ -109,7 +109,7 @@ public sealed class StoryProgressionController : MonoBehaviour
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         if (timeController != null)
-            timeController.NightEnded -= OnNightEnded;
+            timeController.DayEnding -= OnDayEnding;
         if (economy != null)
             economy.Changed -= OnMoneyChanged;
         CursorUIState.ReleaseFreeCursor(this);
@@ -126,10 +126,10 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (timeController != controller)
         {
             if (timeController != null)
-                timeController.NightEnded -= OnNightEnded;
+                timeController.DayEnding -= OnDayEnding;
 
             timeController = controller;
-            timeController.NightEnded += OnNightEnded;
+            timeController.DayEnding += OnDayEnding;
         }
 
         RegisterEconomy(PlayerEconomy.Instance);
@@ -204,7 +204,7 @@ public sealed class StoryProgressionController : MonoBehaviour
             CursorUIState.RequestFreeCursor(this);
     }
 
-    private void OnNightEnded(int day)
+    private void OnDayEnding(int day)
     {
         if (timeController == null)
             return;
@@ -222,7 +222,6 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (day == alienAndFarmerDay)
         {
             timeController.SuppressNightEndScreen();
-            timeController.SuppressNextNightAdvance();
             LoadFlowScene(cutScreenSceneName, SceneArrivalAction.PlayAlienAndFarmerTimeline);
             return;
         }
@@ -251,7 +250,7 @@ public sealed class StoryProgressionController : MonoBehaviour
             Time.timeScale = timeScaleBeforeChoice;
 
         if (timeController != null)
-            timeController.NightEnded -= OnNightEnded;
+            timeController.DayEnding -= OnDayEnding;
         if (economy != null)
             economy.Changed -= OnMoneyChanged;
 
@@ -285,31 +284,13 @@ public sealed class StoryProgressionController : MonoBehaviour
             economy.Money >= takePicMoneyThreshold)
         {
             takePicStarted = true;
-            if (CameraPurchaseUI.HasCamera)
-            {
-                StartTakePic();
-                return;
-            }
-
-            if (!timeController.ShowCameraPurchase(OnCameraPurchaseFinished))
-                takePicStarted = false;
+            StartTakePic();
             return;
         }
 
         if (takePicResolved && !mguyPlayed && !mguyPending &&
             economy.Money >= mguyMoneyThreshold)
             mguyPending = true;
-    }
-
-    private void OnCameraPurchaseFinished(bool boughtCamera)
-    {
-        if (!boughtCamera)
-        {
-            takePicStarted = false;
-            return;
-        }
-
-        StartTakePic();
     }
 
     private void StartTakePic()
@@ -414,6 +395,9 @@ public sealed class StoryProgressionController : MonoBehaviour
 
     private void StartDirector(PlayableDirector director, TimelineCompletionAction completion)
     {
+        if (!director.gameObject.activeInHierarchy)
+            director.gameObject.SetActive(true);
+
         activeDirector = director;
         activeTimelineCompletion = completion;
         director.time = 0d;
