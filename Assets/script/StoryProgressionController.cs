@@ -523,6 +523,13 @@ public sealed class StoryProgressionController : MonoBehaviour
             return;
         }
 
+        if (completion == TimelineCompletionAction.FarmOwnerChoice)
+        {
+            TimeController cutScreenTime = FindInScene<TimeController>(scene);
+            if (cutScreenTime != null)
+                cutScreenTime.SetStoryLightingHour(12f);
+        }
+
         Debug.Log("Playing Timeline '" + directorName + "' in scene '" + scene.name + "'.", director);
         StartDirector(director, completion);
     }
@@ -533,6 +540,15 @@ public sealed class StoryProgressionController : MonoBehaviour
         // have paused the game, which would leave this scene looking frozen
         // forever even though its audio continues.
         Time.timeScale = 1f;
+        if (completion == TimelineCompletionAction.TakePicture ||
+            completion == TimelineCompletionAction.AlienAndFarmer)
+        {
+            // Their choice buttons are revealed by Timeline activation tracks
+            // before the director stops, so make the pointer available from
+            // the beginning of the cinematic.
+            CursorUIState.RequestFreeCursor(this);
+        }
+
         activeDirector = director;
         activeTimelineCompletion = completion;
         director.time = 0d;
@@ -567,6 +583,7 @@ public sealed class StoryProgressionController : MonoBehaviour
             director.stopped -= OnDirectorStopped;
             activeDirector = null;
             activeTimelineCompletion = TimelineCompletionAction.None;
+            CursorUIState.ReleaseFreeCursor(this);
             Debug.Log("Ignored Timeline stop from unloaded scene '" + directorScene.name + "'.", this);
             return;
         }

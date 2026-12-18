@@ -66,6 +66,8 @@ public class TimeController : MonoBehaviour
     private const string EarnedTodayPlayerPrefsKey = "BurgerEarnedToday";
     private float elapsedNightSeconds;
     private float activeStartHour;
+    private bool hasStoryLightingHourOverride;
+    private float storyLightingHourOverride;
     private float previousTimeScale = 1f;
     private bool nightEndPending;
     private bool suppressNightEndScreen;
@@ -136,6 +138,17 @@ public class TimeController : MonoBehaviour
         return true;
     }
 
+    public void SetStoryLightingHour(float hour)
+    {
+        hasStoryLightingHourOverride = true;
+        storyLightingHourOverride = Mathf.Repeat(hour, 24f);
+        activeStartHour = storyLightingHourOverride;
+        CurrentHour = storyLightingHourOverride;
+        UpdateClockText();
+        UpdateDayNight();
+        UpdateSkybox();
+    }
+
     private bool ActivateNextSceneCustomer(CustomerAI currentCustomer, int guestIndex)
     {
         while (nextInactiveCustomerIndex < inactiveSceneCustomers.Count)
@@ -191,6 +204,11 @@ public class TimeController : MonoBehaviour
         activeStartHour = Mathf.Repeat(PlayerPrefs.GetFloat(NightStartHourPlayerPrefsKey, startHour), 24f);
         float resumedProgress = elapsedNightSeconds / Mathf.Max(1f, dayDurationSeconds);
         CurrentHour = Mathf.Repeat(activeStartHour + resumedProgress * 24f, 24f);
+        if (hasStoryLightingHourOverride)
+        {
+            activeStartHour = storyLightingHourOverride;
+            CurrentHour = storyLightingHourOverride;
+        }
         FindReferences();
         ConnectDayNightController();
     }
