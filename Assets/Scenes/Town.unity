@@ -12837,6 +12837,16 @@ MonoBehaviour:
   dayDurationSeconds: 30
   startHour: 12
   timeText: {fileID: 267902858}
+  nightText: {fileID: 0}
+  daySummaryScreen: {fileID: 0}
+  cameraHudSprite: {fileID: 0}
+  thirdNightEventNumber: 3
+  onNightEnded:
+    m_PersistentCalls:
+      m_Calls: []
+  onThirdNightEnded:
+    m_PersistentCalls:
+      m_Calls: []
   sunriseHour: 7
   sunsetHour: 20.5
   midnightSkybox: {fileID: 2100000, guid: 1cc6e6796f833a94f94e6d794ca654c3, type: 2}
@@ -16530,7 +16540,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &680595440
 RectTransform:
   m_ObjectHideFlags: 0
@@ -21139,7 +21149,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &1005754113
 RectTransform:
   m_ObjectHideFlags: 0
@@ -33148,6 +33158,7 @@ GameObject:
   - component: {fileID: 1731042003}
   - component: {fileID: 1731042002}
   - component: {fileID: 1731042001}
+  - component: {fileID: 1731042006}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -33189,6 +33200,10 @@ MonoBehaviour:
   customerLookAngle: 25
   preparationAnimator: {fileID: 0}
   choppingDuration: 4
+  meatCookDuration: 4
+  meatBurnWindow: 6
+  cartoonSmokeBurstPrefab: {fileID: 0}
+  burntMeatFirePrefab: {fileID: 0}
   bunCratePrefab: {fileID: 919132149155446097, guid: 2455f6f5d26d7e84cad55be05cb535e6, type: 3}
   rawMeatPrefab: {fileID: 919132149155446097, guid: 6422322fdaf08df4d98a76b527657bbf, type: 3}
   lettucePrefab: {fileID: 919132149155446097, guid: d62d2f35fc30491478b470e854a0bee4, type: 3}
@@ -33207,6 +33222,18 @@ MonoBehaviour:
   assembledBurgerPrefab: {fileID: 919132149155446097, guid: ffcfff25da0c4cc4b8b76f2ca4a59f8c, type: 3}
   packagedBurgerPrefab: {fileID: 7869060886851042638, guid: 6ed8fbdaf886244279f1ec8d208d253b, type: 3}
   servingTrayPrefab: {fileID: 2716672181998956932, guid: a97bbecda33f34803bdc5841bfc2ed05, type: 3}
+  trashBinPrefab: {fileID: 0}
+  coffeeCupPrefab: {fileID: 0}
+  coffeeBrewDuration: 3
+  coffeeCupOutputScale: 1.6
+  backgroundMusicClip: {fileID: 0}
+  choppingSoundClip: {fileID: 0}
+  fryingLoopClip: {fileID: 0}
+  coffeeBrewingLoopClip: {fileID: 0}
+  backgroundMusicSource: {fileID: 0}
+  effectsSource: {fileID: 0}
+  fryingAudioSource: {fileID: 0}
+  coffeeAudioSource: {fileID: 0}
   startingMoney: 0
   moneyText: {fileID: 1567961765}
 --- !u!143 &1731042003
@@ -33272,6 +33299,32 @@ Transform:
   - {fileID: 542654738}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1731042006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1731042000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e26bbe4e6abd3154c9abd4f224d9a06e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TutorialManager
+  dialoguePanel: {fileID: 0}
+  speakerText: {fileID: 0}
+  dialogueText: {fileID: 0}
+  continueButton: {fileID: 0}
+  closeButton: {fileID: 0}
+  replayButton: {fileID: 0}
+  introFocusTarget: {fileID: 0}
+  customerFocusTarget: {fileID: 0}
+  tutorialArrow: {fileID: 0}
+  introFov: 42
+  npcShotDistance: 3.6
+  npcShotHeight: 0.12
+  focusDuration: 0.5
+  arrowBounceHeight: 0.18
 --- !u!1001 &1735120866
 PrefabInstance:
   m_ObjectHideFlags: 0

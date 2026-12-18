@@ -3,10 +3,13 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>Offers the day-three camera purchase and falls back to a generated panel if needed.</summary>
+/// <summary>Offers the story-triggered camera purchase and creates a fallback panel when needed.</summary>
 public sealed class CameraPurchaseUI : MonoBehaviour
 {
+    private const string HasCameraPlayerPrefsKey = "HasCamera";
+
     public static CameraPurchaseUI Instance { get; private set; }
+    public static bool HasCamera => PlayerPrefs.GetInt(HasCameraPlayerPrefsKey, 0) == 1;
     private static Image cameraHudImage;
 
     [SerializeField] private GameObject panel;
@@ -20,6 +23,8 @@ public sealed class CameraPurchaseUI : MonoBehaviour
     private int currentMoney;
     private Func<int, bool> spendMoney;
     private Action<bool> decisionCallback;
+    private float timeScaleBeforePrompt;
+    private bool promptOpen;
 
     private void Awake()
     {
@@ -60,6 +65,8 @@ public sealed class CameraPurchaseUI : MonoBehaviour
     {
         if (buyButton != null) buyButton.onClick.RemoveListener(BuyCamera);
         if (skipButton != null) skipButton.onClick.RemoveListener(SkipCamera);
+        if (promptOpen)
+            Time.timeScale = timeScaleBeforePrompt;
         CursorUIState.ReleaseFreeCursor(this);
         if (Instance == this) Instance = null;
     }
@@ -71,7 +78,7 @@ public sealed class CameraPurchaseUI : MonoBehaviour
         spendMoney = spend;
         decisionCallback = onFinished;
 
-        bool ownsCamera = PlayerPrefs.GetInt("HasCamera", 0) == 1;
+        bool ownsCamera = HasCamera;
         bool canAfford = currentMoney >= cameraPrice && !ownsCamera;
         if (titleText != null)
             titleText.text = "B\u1EA1n c\u00F3 mu\u1ED1n mua M\u00E1y \u1EA2nh?";
@@ -83,6 +90,9 @@ public sealed class CameraPurchaseUI : MonoBehaviour
         if (buyButton != null)
             buyButton.interactable = canAfford;
 
+        timeScaleBeforePrompt = Time.timeScale;
+        promptOpen = true;
+        Time.timeScale = 0f;
         panel.SetActive(true);
         CursorUIState.RequestFreeCursor(this);
     }
@@ -101,7 +111,7 @@ public sealed class CameraPurchaseUI : MonoBehaviour
             return;
         }
 
-        PlayerPrefs.SetInt("HasCamera", 1);
+        PlayerPrefs.SetInt(HasCameraPlayerPrefsKey, 1);
         PlayerPrefs.Save();
         SetCameraOwnedIconVisible(true);
         CloseAndFinish(true);
@@ -115,6 +125,11 @@ public sealed class CameraPurchaseUI : MonoBehaviour
     private void CloseAndFinish(bool boughtCamera)
     {
         if (panel != null) panel.SetActive(false);
+        if (promptOpen)
+        {
+            promptOpen = false;
+            Time.timeScale = timeScaleBeforePrompt;
+        }
         CursorUIState.ReleaseFreeCursor(this);
         Action<bool> callback = decisionCallback;
         decisionCallback = null;
@@ -187,7 +202,7 @@ public sealed class CameraPurchaseUI : MonoBehaviour
 
         cameraHudImage.sprite = iconSprite;
         cameraHudImage.preserveAspect = true;
-        SetCameraOwnedIconVisible(PlayerPrefs.GetInt("HasCamera", 0) == 1);
+        SetCameraOwnedIconVisible(HasCamera);
     }
 
     private static void SetCameraOwnedIconVisible(bool visible)

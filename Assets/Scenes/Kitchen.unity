@@ -11264,7 +11264,6 @@ MonoBehaviour:
   nightText: {fileID: 0}
   daySummaryScreen: {fileID: 2098347123}
   cameraHudSprite: {fileID: 181159533, guid: 93398575f34ca3943a5fb5e5ec6be9e8, type: 3}
-  farmerPrefab: {fileID: 919132149155446097, guid: 8f55cf01b5b29b24a87a338b90741196, type: 3}
   thirdNightEventNumber: 3
   onNightEnded:
     m_PersistentCalls:
@@ -17080,7 +17079,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd29b96fa0e36f447b9a8e8842063e84, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerEconomy
-  startingMoney: 100
+  startingMoney: 500
 --- !u!114 &1892039786
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24724,7 +24723,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1225490943}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9015d49fe79af694a91d23c8bd99e51e, type: 3}
+  m_Script: {fileID: 11500000, guid: 6bae55e79d4b59b43ac6a926fb7dcc29, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DaySummaryScreen
   titleText: {fileID: 1441075177}
