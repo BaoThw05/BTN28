@@ -23,6 +23,6 @@ public class MainMenu : MonoBehaviour
         PlayerPrefs.DeleteKey("FarmShopTutorialPending");
         PlayerPrefs.DeleteKey("FarmShopTutorialStage");
         PlayerPrefs.Save();
-        SceneManager.LoadScene("Kitchen");
+        SceneManager.LoadScene("Intro");
     }
 }

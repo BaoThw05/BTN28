@@ -9,12 +9,9 @@ using UnityEngine.SceneManagement;
 public class TimeController : MonoBehaviour
 {
     public static TimeController Instance { get; private set; }
-<<<<<<< HEAD
     public event Action<int> NightEnded;
-=======
     private static bool sessionInitialized;
     private bool isInitialSessionScene;
->>>>>>> 216874cbfffa3d6eac1c965f4e92d524b687d6b0
 
     [Header("Thời gian trong game")]
     [SerializeField, Min(1f)] private float dayDurationSeconds = 600f;
@@ -23,7 +20,6 @@ public class TimeController : MonoBehaviour
     [SerializeField] private TMP_Text nightText;
     [SerializeField] private DaySummaryScreen daySummaryScreen;
     [SerializeField] private Sprite cameraHudSprite;
-    [SerializeField] private GameObject farmerPrefab;
     [SerializeField, Min(1)] private int thirdNightEventNumber = 3;
     [SerializeField] private UnityEvent onNightEnded;
     [SerializeField] private UnityEvent onThirdNightEnded;
@@ -65,17 +61,15 @@ public class TimeController : MonoBehaviour
 
     private const string NightPlayerPrefsKey = "BurgerNightNumber";
     private const string NightElapsedPlayerPrefsKey = "BurgerNightElapsedSeconds";
-<<<<<<< HEAD
     private const string NightStartHourPlayerPrefsKey = "BurgerNightStartHour";
-=======
     private const string ServedTodayPlayerPrefsKey = "BurgerServedToday";
     private const string EarnedTodayPlayerPrefsKey = "BurgerEarnedToday";
->>>>>>> 216874cbfffa3d6eac1c965f4e92d524b687d6b0
     private float elapsedNightSeconds;
     private float activeStartHour;
     private float previousTimeScale = 1f;
     private bool nightEndPending;
     private bool suppressNightEndScreen;
+    private bool suppressNextNightAdvance;
     private CustomerAI customerWaitingForNextDay;
     private readonly List<CustomerAI> inactiveSceneCustomers = new List<CustomerAI>();
     private int nextInactiveCustomerIndex;
@@ -83,7 +77,9 @@ public class TimeController : MonoBehaviour
     private PlayerOrderInteraction playerOrderInteraction;
     private int earnedMoneyToday;
     private CameraPurchaseUI cameraPurchaseUI;
-    private bool thirdNightSequenceActive;
+#if UNITY_EDITOR
+    private bool showDayTestButton;
+#endif
 
     public static int GetCustomerQuotaForDay(int day)
     {
@@ -99,6 +95,7 @@ public class TimeController : MonoBehaviour
         sessionInitialized = false;
         PlayerPrefs.DeleteKey(NightPlayerPrefsKey);
         PlayerPrefs.DeleteKey(NightElapsedPlayerPrefsKey);
+        PlayerPrefs.DeleteKey(NightStartHourPlayerPrefsKey);
         PlayerPrefs.DeleteKey(ServedTodayPlayerPrefsKey);
         PlayerPrefs.DeleteKey(EarnedTodayPlayerPrefsKey);
         PlayerPrefs.DeleteKey("IsBurgerTutorialDone");
@@ -172,14 +169,6 @@ public class TimeController : MonoBehaviour
         }
 
         Instance = this;
-<<<<<<< HEAD
-        NightNumber = Mathf.Max(1, PlayerPrefs.GetInt(NightPlayerPrefsKey, 1));
-        elapsedNightSeconds = Mathf.Clamp(PlayerPrefs.GetFloat(NightElapsedPlayerPrefsKey, 0f),
-            0f, Mathf.Max(1f, dayDurationSeconds));
-        activeStartHour = Mathf.Repeat(PlayerPrefs.GetFloat(NightStartHourPlayerPrefsKey, startHour), 24f);
-        float resumedProgress = elapsedNightSeconds / Mathf.Max(1f, dayDurationSeconds);
-        CurrentHour = Mathf.Repeat(activeStartHour + resumedProgress * 24f, 24f);
-=======
         isInitialSessionScene = !sessionInitialized;
         if (sessionInitialized)
         {
@@ -199,8 +188,9 @@ public class TimeController : MonoBehaviour
             earnedMoneyToday = Mathf.Max(0, PlayerPrefs.GetInt(EarnedTodayPlayerPrefsKey, 0));
             sessionInitialized = true;
         }
-        CurrentHour = Mathf.Repeat(startHour, 24f);
->>>>>>> 216874cbfffa3d6eac1c965f4e92d524b687d6b0
+        activeStartHour = Mathf.Repeat(PlayerPrefs.GetFloat(NightStartHourPlayerPrefsKey, startHour), 24f);
+        float resumedProgress = elapsedNightSeconds / Mathf.Max(1f, dayDurationSeconds);
+        CurrentHour = Mathf.Repeat(activeStartHour + resumedProgress * 24f, 24f);
         FindReferences();
         ConnectDayNightController();
     }
@@ -226,8 +216,8 @@ public class TimeController : MonoBehaviour
         if (nightEndPending)
         {
             Time.timeScale = previousTimeScale;
-            CursorUIState.ReleaseFreeCursor(this);
         }
+        CursorUIState.ReleaseFreeCursor(this);
     }
 
     private void Start()
@@ -352,6 +342,36 @@ public class TimeController : MonoBehaviour
 
     private void Update()
     {
+#if UNITY_EDITOR
+        if (SceneManager.GetActiveScene().name == "Kitchen" &&
+            Input.GetKeyDown(KeyCode.F8) &&
+            !nightEndPending &&
+            !TutorialManager.IsTutorialActive &&
+            !DayTransitionScreen.IsTransitioning)
+        {
+            if (showDayTestButton)
+            {
+                showDayTestButton = false;
+                CursorUIState.ReleaseFreeCursor(this);
+            }
+            else if (!CursorUIState.IsUIOpen)
+            {
+                showDayTestButton = true;
+                CursorUIState.RequestFreeCursor(this);
+            }
+        }
+
+        if (showDayTestButton &&
+            (SceneManager.GetActiveScene().name != "Kitchen" ||
+             nightEndPending ||
+             TutorialManager.IsTutorialActive ||
+             DayTransitionScreen.IsTransitioning))
+        {
+            showDayTestButton = false;
+            CursorUIState.ReleaseFreeCursor(this);
+        }
+#endif
+
         bool isRestaurantScene = SceneManager.GetActiveScene().name == "Kitchen";
         if (isRestaurantScene && !nightEndPending && !TutorialManager.IsTutorialActive && dayDurationSeconds > 0f)
         {
@@ -384,20 +404,7 @@ public class TimeController : MonoBehaviour
         Time.timeScale = 0f;
         onNightEnded?.Invoke();
         if (NightNumber == thirdNightEventNumber)
-        {
             onThirdNightEnded?.Invoke();
-<<<<<<< HEAD
-        NightEnded?.Invoke(NightNumber);
-=======
-            thirdNightSequenceActive = true;
-            int currentMoney = PlayerEconomy.Instance != null ? PlayerEconomy.Instance.Money : 0;
-            cameraPurchaseUI.Show(currentMoney, cost =>
-            {
-                PlayerEconomy economy = PlayerEconomy.Instance;
-                return economy != null && economy.TrySpendMoney(cost);
-            }, OnCameraChoiceMade);
-            return;
-        }
 
         if (daySummaryScreen != null)
         {
@@ -406,20 +413,24 @@ public class TimeController : MonoBehaviour
         }
     }
 
-    private void OnCameraChoiceMade(bool boughtCamera)
+    public bool ShowCameraPurchase(Action<bool> onFinished)
     {
-        TutorialManager.PlayFarmerWarning(farmerPrefab, ShowThirdNightSummary);
-    }
-
-    private void ShowThirdNightSummary()
-    {
-        thirdNightSequenceActive = false;
-        if (daySummaryScreen != null)
+        if (cameraPurchaseUI == null)
         {
-            int totalMoney = PlayerEconomy.Instance != null ? PlayerEconomy.Instance.Money : 0;
-            daySummaryScreen.ShowSummary(NightNumber, ServedToday, earnedMoneyToday,
-                totalMoney, BeginNextNight);
+            Debug.LogError("Cannot show the camera purchase prompt because CameraPurchaseUI is missing.", this);
+            return false;
         }
+
+        PlayerEconomy economy = PlayerEconomy.Instance;
+        if (economy == null)
+        {
+            Debug.LogError("Cannot show the camera purchase prompt because PlayerEconomy is missing.", this);
+            return false;
+        }
+
+        cameraPurchaseUI.Show(economy.Money, cost =>
+            PlayerEconomy.Instance != null && PlayerEconomy.Instance.TrySpendMoney(cost), onFinished);
+        return true;
     }
 
     public void RegisterEarnings(int amount)
@@ -427,12 +438,11 @@ public class TimeController : MonoBehaviour
         earnedMoneyToday += Mathf.Max(0, amount);
         PlayerPrefs.SetInt(EarnedTodayPlayerPrefsKey, earnedMoneyToday);
         PlayerPrefs.Save();
->>>>>>> 216874cbfffa3d6eac1c965f4e92d524b687d6b0
     }
 
     private void BeginNextNight()
     {
-        BeginNextNight(startHour);
+        BeginNextNight(startHour, true);
     }
 
     public bool BeginNextNightForStory(bool startAtSunrise)
@@ -443,7 +453,7 @@ public class TimeController : MonoBehaviour
             return false;
         }
 
-        BeginNextNight(startAtSunrise ? sunriseHour : startHour);
+        BeginNextNight(startAtSunrise ? sunriseHour : startHour, false);
         return true;
     }
 
@@ -452,10 +462,26 @@ public class TimeController : MonoBehaviour
         suppressNightEndScreen = true;
     }
 
-    private void BeginNextNight(float nextStartHour)
+    public void SuppressNextNightAdvance()
+    {
+        suppressNextNightAdvance = true;
+    }
+
+    private void BeginNextNight(float nextStartHour, bool notifyStory)
     {
         if (!nightEndPending)
             return;
+
+        if (notifyStory)
+        {
+            suppressNextNightAdvance = false;
+            NightEnded?.Invoke(NightNumber);
+            if (suppressNextNightAdvance || !nightEndPending)
+            {
+                suppressNextNightAdvance = false;
+                return;
+            }
+        }
 
         NightNumber++;
         PlayerPrefs.SetInt(NightPlayerPrefsKey, NightNumber);
@@ -522,14 +548,27 @@ public class TimeController : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!nightEndPending || thirdNightSequenceActive)
+#if UNITY_EDITOR
+        if (showDayTestButton &&
+            SceneManager.GetActiveScene().name == "Kitchen" &&
+            !nightEndPending &&
+            !TutorialManager.IsTutorialActive &&
+            !DayTransitionScreen.IsTransitioning)
+        {
+            if (GUI.Button(new Rect(Screen.width - 210f, 18f, 190f, 42f),
+                    "TEST: Kết thúc ngày"))
+            {
+                showDayTestButton = false;
+                CursorUIState.ReleaseFreeCursor(this);
+                EndNight();
+            }
+        }
+#endif
+
+        if (!nightEndPending || suppressNightEndScreen)
             return;
 
-<<<<<<< HEAD
-        if (!nightEndPending || suppressNightEndScreen)
-=======
         if (daySummaryScreen != null && daySummaryScreen.gameObject.activeSelf)
->>>>>>> 216874cbfffa3d6eac1c965f4e92d524b687d6b0
             return;
 
         float width = Mathf.Min(520f, Screen.width - 40f);

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Playables;
@@ -30,8 +31,8 @@ public sealed class StoryProgressionController : MonoBehaviour
     private static StoryProgressionController instance;
 
     [Header("Story money thresholds")]
-    [SerializeField, Min(0)] private int takePicMoneyThreshold = 500;
-    [SerializeField, Min(1)] private int mguyMoneyThreshold = 1000;
+    [SerializeField, Min(0)] private int takePicMoneyThreshold = 160;
+    [SerializeField, Min(1)] private int mguyMoneyThreshold = 200;
 
     [Header("Scene names")]
     [SerializeField] private string kitchenSceneName = "Kitchen";
@@ -68,6 +69,24 @@ public sealed class StoryProgressionController : MonoBehaviour
         }
 
         instance.RegisterTimeController(controller);
+    }
+
+    public static bool TryReopenTakePicChoicesFromGameOver()
+    {
+        if (instance == null)
+        {
+            Debug.LogError("Cannot reopen the story choice because StoryProgressionController is missing.");
+            return false;
+        }
+
+        if (SceneManager.GetActiveScene().name != instance.gameOverSceneName)
+        {
+            Debug.LogError("The story choice can only be reopened from the game-over scene.", instance);
+            return false;
+        }
+
+        instance.LoadFlowScene(instance.cutScreenSceneName, SceneArrivalAction.PlayTakePicTimeline);
+        return true;
     }
 
     private void Awake()
@@ -133,7 +152,7 @@ public sealed class StoryProgressionController : MonoBehaviour
     {
         if (scene.name == "Start")
         {
-            Destroy(gameObject);
+            ResetStoryState();
             return;
         }
 
@@ -178,6 +197,13 @@ public sealed class StoryProgressionController : MonoBehaviour
         }
     }
 
+    private void LateUpdate()
+    {
+        if (waitingForChoice &&
+            (Cursor.lockState != CursorLockMode.None || !Cursor.visible))
+            CursorUIState.RequestFreeCursor(this);
+    }
+
     private void OnNightEnded(int day)
     {
         if (timeController == null)
@@ -196,6 +222,7 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (day == alienAndFarmerDay)
         {
             timeController.SuppressNightEndScreen();
+            timeController.SuppressNextNightAdvance();
             LoadFlowScene(cutScreenSceneName, SceneArrivalAction.PlayAlienAndFarmerTimeline);
             return;
         }
@@ -218,6 +245,35 @@ public sealed class StoryProgressionController : MonoBehaviour
             CheckMoneyProgression();
     }
 
+    private void ResetStoryState()
+    {
+        if (waitingForChoice)
+            Time.timeScale = timeScaleBeforeChoice;
+
+        if (timeController != null)
+            timeController.NightEnded -= OnNightEnded;
+        if (economy != null)
+            economy.Changed -= OnMoneyChanged;
+
+        timeController = null;
+        economy = null;
+        activeDirector = null;
+        activeTimelineCompletion = TimelineCompletionAction.None;
+        nextSceneAction = SceneArrivalAction.None;
+        expectedSceneName = null;
+        savedMoney = 0;
+        hasSavedMoney = false;
+        suppressMoneyChecks = false;
+        hasMetAlien = false;
+        takePicStarted = false;
+        takePicResolved = false;
+        mguyPending = false;
+        mguyPlayed = false;
+        alienAndFarmerDay = 0;
+        waitingForChoice = false;
+        CursorUIState.ReleaseFreeCursor(this);
+    }
+
     private void CheckMoneyProgression()
     {
         if (economy == null ||
@@ -229,13 +285,36 @@ public sealed class StoryProgressionController : MonoBehaviour
             economy.Money >= takePicMoneyThreshold)
         {
             takePicStarted = true;
-            LoadFlowScene(cutScreenSceneName, SceneArrivalAction.PlayTakePicTimeline);
+            if (CameraPurchaseUI.HasCamera)
+            {
+                StartTakePic();
+                return;
+            }
+
+            if (!timeController.ShowCameraPurchase(OnCameraPurchaseFinished))
+                takePicStarted = false;
             return;
         }
 
         if (takePicResolved && !mguyPlayed && !mguyPending &&
             economy.Money >= mguyMoneyThreshold)
             mguyPending = true;
+    }
+
+    private void OnCameraPurchaseFinished(bool boughtCamera)
+    {
+        if (!boughtCamera)
+        {
+            takePicStarted = false;
+            return;
+        }
+
+        StartTakePic();
+    }
+
+    private void StartTakePic()
+    {
+        LoadFlowScene(cutScreenSceneName, SceneArrivalAction.PlayTakePicTimeline);
     }
 
     private void LoadFlowScene(string sceneName, SceneArrivalAction action)
@@ -360,6 +439,7 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (director != activeDirector)
             return;
 
+        Scene directorScene = director.gameObject.scene;
         director.stopped -= OnDirectorStopped;
         activeDirector = null;
 
@@ -373,7 +453,7 @@ public sealed class StoryProgressionController : MonoBehaviour
                 ReturnToKitchen();
                 break;
             case TimelineCompletionAction.TakePicture:
-                ShowTakePicChoices();
+                ShowTakePicChoices(directorScene);
                 break;
             case TimelineCompletionAction.NewspaperChoice:
             case TimelineCompletionAction.FarmOwnerChoice:
@@ -383,32 +463,74 @@ public sealed class StoryProgressionController : MonoBehaviour
                 ReturnToKitchen();
                 break;
             case TimelineCompletionAction.AlienAndFarmer:
-                ShowFinalChoices();
+                ShowFinalChoices(directorScene);
                 break;
         }
     }
 
-    private void ShowTakePicChoices()
+    private void ShowTakePicChoices(Scene scene)
     {
-        if (!SetChoiceButtons("night1", new[] { "Bao", "NTrai", "Ko" }, true))
+        CursorUIState.RequestFreeCursor(this);
+        StoryChoiceButtonReferences references = GetChoiceButtonReferences(scene);
+        if (references == null)
+        {
+            LogMissingChoiceReferences(scene);
+            CursorUIState.ReleaseFreeCursor(this);
             return;
+        }
 
-        Button newspaper = FindChoiceButton("night1", "Bao");
-        Button farmOwner = FindChoiceButton("night1", "NTrai");
-        Button noAction = FindChoiceButton("night1", "Ko");
+        Button[] buttons =
+        {
+            references.Night1NewspaperButton,
+            references.Night1FarmOwnerButton,
+            references.Night1NoActionButton
+        };
+        if (!SetChoiceButtons(scene, "night1", buttons, true))
+        {
+            CursorUIState.ReleaseFreeCursor(this);
+            return;
+        }
+
+        Button newspaper = references.Night1NewspaperButton;
+        Button farmOwner = references.Night1FarmOwnerButton;
+        Button noAction = references.Night1NoActionButton;
+        newspaper.onClick.RemoveListener(ChooseNewspaper);
+        farmOwner.onClick.RemoveListener(ChooseFarmOwner);
+        noAction.onClick.RemoveListener(ChooseNoAction);
         newspaper.onClick.AddListener(ChooseNewspaper);
         farmOwner.onClick.AddListener(ChooseFarmOwner);
         noAction.onClick.AddListener(ChooseNoAction);
         BeginWaitingForChoice();
     }
 
-    private void ShowFinalChoices()
+    private void ShowFinalChoices(Scene scene)
     {
-        if (!SetChoiceButtons("night2", new[] { "Bao", "NTrai" }, true))
+        CursorUIState.RequestFreeCursor(this);
+        StoryChoiceButtonReferences references = GetChoiceButtonReferences(scene);
+        if (references == null)
+        {
+            LogMissingChoiceReferences(scene);
+            CursorUIState.ReleaseFreeCursor(this);
             return;
+        }
 
-        FindChoiceButton("night2", "Bao").onClick.AddListener(() => ChooseFinalOutcome(newspaperWinSceneName));
-        FindChoiceButton("night2", "NTrai").onClick.AddListener(() => ChooseFinalOutcome(farmOwnerWinSceneName));
+        Button[] buttons =
+        {
+            references.Night2NewspaperButton,
+            references.Night2FarmOwnerButton
+        };
+        if (!SetChoiceButtons(scene, "night2", buttons, true))
+        {
+            CursorUIState.ReleaseFreeCursor(this);
+            return;
+        }
+
+        Button newspaper = references.Night2NewspaperButton;
+        Button farmOwner = references.Night2FarmOwnerButton;
+        newspaper.onClick.RemoveListener(ChooseFinalNewspaper);
+        farmOwner.onClick.RemoveListener(ChooseFinalFarmOwner);
+        newspaper.onClick.AddListener(ChooseFinalNewspaper);
+        farmOwner.onClick.AddListener(ChooseFinalFarmOwner);
         BeginWaitingForChoice();
     }
 
@@ -470,59 +592,74 @@ public sealed class StoryProgressionController : MonoBehaviour
         LoadSimpleScene(sceneName);
     }
 
-    private bool SetChoiceButtons(string groupName, string[] buttonNames, bool active)
+    private void ChooseFinalNewspaper()
     {
-        foreach (string buttonName in buttonNames)
+        ChooseFinalOutcome(newspaperWinSceneName);
+    }
+
+    private void ChooseFinalFarmOwner()
+    {
+        ChooseFinalOutcome(farmOwnerWinSceneName);
+    }
+
+    private bool SetChoiceButtons(Scene scene, string groupName, Button[] buttons, bool active)
+    {
+        foreach (Button button in buttons)
         {
-            Button button = FindChoiceButton(groupName, buttonName);
             if (button == null)
             {
-                Debug.LogError("Could not find choice button '" + groupName + "/" + buttonName + "'.", this);
+                Debug.LogError("A button reference for '" + groupName +
+                               "' is not assigned on StoryChoiceButtonReferences.", this);
+                return false;
+            }
+
+            if (button.gameObject.scene != scene)
+            {
+                Debug.LogError("A button assigned for '" + groupName +
+                               "' does not belong to scene '" + scene.name + "'.", button);
                 return false;
             }
         }
 
-        foreach (string buttonName in buttonNames)
-            FindChoiceButton(groupName, buttonName).gameObject.SetActive(active);
+        foreach (Button button in buttons)
+            button.gameObject.SetActive(active);
 
         return true;
     }
 
-    private Button FindChoiceButton(string groupName, string buttonName)
-    {
-        Scene scene = SceneManager.GetActiveScene();
-        foreach (Transform transform in GetSceneComponents<Transform>(scene))
-        {
-            if (transform.gameObject.name != groupName)
-                continue;
-
-            Transform buttonTransform = transform.Find(buttonName);
-            if (buttonTransform != null)
-                return buttonTransform.GetComponent<Button>();
-        }
-
-        return null;
-    }
-
     private void HideChoiceButtons(Scene scene)
     {
-        HideChoiceGroup(scene, "night1", "Bao", "NTrai", "Ko");
-        HideChoiceGroup(scene, "night2", "Bao", "NTrai");
+        StoryChoiceButtonReferences references = GetChoiceButtonReferences(scene);
+        if (references == null)
+            return;
+
+        SetButtonsInactive(
+            references.Night1NewspaperButton,
+            references.Night1FarmOwnerButton,
+            references.Night1NoActionButton,
+            references.Night2NewspaperButton,
+            references.Night2FarmOwnerButton);
     }
 
-    private void HideChoiceGroup(Scene scene, string groupName, params string[] buttonNames)
+    private StoryChoiceButtonReferences GetChoiceButtonReferences(Scene scene)
     {
-        foreach (Transform transform in GetSceneComponents<Transform>(scene))
-        {
-            if (transform.gameObject.name != groupName)
-                continue;
+        StoryChoiceButtonReferences references = StoryChoiceButtonReferences.FindForScene(scene);
+        return references != null ? references : FindInScene<StoryChoiceButtonReferences>(scene);
+    }
 
-            foreach (string buttonName in buttonNames)
-            {
-                Transform button = transform.Find(buttonName);
-                if (button != null)
-                    button.gameObject.SetActive(false);
-            }
+    private void LogMissingChoiceReferences(Scene scene)
+    {
+        Debug.LogError("No active StoryChoiceButtonReferences component was found in scene '" +
+                       scene.name + "' (loaded: " + scene.isLoaded + "). Save the cutScreen scene, " +
+                       "then stop and restart Play Mode.", this);
+    }
+
+    private static void SetButtonsInactive(params Button[] buttons)
+    {
+        foreach (Button button in buttons)
+        {
+            if (button != null)
+                button.gameObject.SetActive(false);
         }
     }
 

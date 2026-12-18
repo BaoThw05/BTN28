@@ -45,6 +45,17 @@ public class DayTransitionScreen : MonoBehaviour
         canvasGroup.blocksRaycasts = false;
     }
 
+    private void OnDisable()
+    {
+        if (transitionRoutine != null)
+        {
+            StopCoroutine(transitionRoutine);
+            transitionRoutine = null;
+        }
+
+        IsTransitioning = false;
+    }
+
     public void ShowDay(int dayNumber, Action onComplete = null)
     {
         if (dayText != null)
