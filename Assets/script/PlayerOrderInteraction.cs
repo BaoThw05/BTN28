@@ -365,7 +365,9 @@ public class PlayerOrderInteraction : MonoBehaviour
     {
         UpdateMeatCooking();
         UpdateCartoonSmoke();
-        if (FridgeUI.IsOpen || isChopping || TutorialManager.IsDialogueOpen)
+        // A modal story choice owns the pointer. Do not let a click outside
+        // its buttons also interact with customers, doors, or stations.
+        if (CursorUIState.IsUIOpen || FridgeUI.IsOpen || isChopping || TutorialManager.IsDialogueOpen)
             return;
         bool pressedInteract = Input.GetKeyDown(KeyCode.E);
         bool clicked = Input.GetMouseButtonDown(0);

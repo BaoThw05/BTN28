@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 /// <summary>Bật/tắt một giao diện được gán trong Inspector bằng phím Escape.</summary>
 public class GameController : MonoBehaviour
@@ -7,6 +8,8 @@ public class GameController : MonoBehaviour
     [SerializeField] private bool hideOnStart = true;
     private bool isOpen;
     private bool cursorToggleOpen;
+    private float timeScaleBeforePause = 1f;
+    private Button[] pauseCancelButtons = System.Array.Empty<Button>();
 
     private void Start()
     {
@@ -18,8 +21,22 @@ public class GameController : MonoBehaviour
 
         if (hideOnStart) escObject.SetActive(false);
         isOpen = escObject.activeSelf;
+        pauseCancelButtons = escObject.GetComponentsInChildren<Button>(true);
+        foreach (Button button in pauseCancelButtons)
+        {
+            if (button.gameObject.name.Equals("cancel", System.StringComparison.OrdinalIgnoreCase))
+            {
+                button.onClick.RemoveListener(CloseEscObject);
+                button.onClick.AddListener(CloseEscObject);
+            }
+        }
         SetOptionExitVisible(isOpen);
-        if (isOpen) CursorUIState.RequestFreeCursor(this);
+        if (isOpen)
+        {
+            timeScaleBeforePause = Time.timeScale;
+            Time.timeScale = 0f;
+            CursorUIState.RequestFreeCursor(this);
+        }
     }
 
     private void Update()
@@ -62,8 +79,10 @@ public class GameController : MonoBehaviour
         {
             isOpen = escObject.activeSelf;
             SetOptionExitVisible(isOpen);
-            if (isOpen) CursorUIState.RequestFreeCursor(this);
-            else CursorUIState.ReleaseFreeCursor(this);
+            if (isOpen)
+                PauseGame();
+            else
+                ResumeGame();
         }
 
         if (Input.GetKeyDown(KeyCode.Escape)) ToggleEscObject();
@@ -71,6 +90,22 @@ public class GameController : MonoBehaviour
 
     private void OnDestroy()
     {
+        foreach (Button button in pauseCancelButtons)
+            if (button != null)
+                button.onClick.RemoveListener(CloseEscObject);
+        CursorUIState.ReleaseFreeCursor(this);
+    }
+
+    private void PauseGame()
+    {
+        timeScaleBeforePause = Time.timeScale;
+        Time.timeScale = 0f;
+        CursorUIState.RequestFreeCursor(this);
+    }
+
+    private void ResumeGame()
+    {
+        Time.timeScale = timeScaleBeforePause;
         CursorUIState.ReleaseFreeCursor(this);
     }
 
@@ -82,7 +117,7 @@ public class GameController : MonoBehaviour
         {
             escObject.SetActive(true);
             SetOptionExitVisible(true);
-            CursorUIState.RequestFreeCursor(this);
+            PauseGame();
             isOpen = true;
         }
         else
@@ -96,7 +131,7 @@ public class GameController : MonoBehaviour
         if (escObject != null) escObject.SetActive(false);
         SetOptionExitVisible(false);
         isOpen = false;
-        CursorUIState.ForceLockCursor();
+        ResumeGame();
     }
 
     private void SetOptionExitVisible(bool visible)

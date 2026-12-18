@@ -18,6 +18,11 @@ public class DoorSceneTransition : MonoBehaviour
 
     private void Update()
     {
+        // cutScreen is a story-only scene. A world-space door click there
+        // could unload the scene while a PlayableDirector was still running,
+        // preventing the Timeline from reaching its choice buttons.
+        if (SceneManager.GetActiveScene().name == "cutScreen") return;
+
         if (!Input.GetMouseButtonDown(0) || string.IsNullOrWhiteSpace(destinationSceneName)) return;
         if (CursorUIState.IsUIOpen) return;
         if (Cursor.lockState != CursorLockMode.Locked && EventSystem.current != null &&
