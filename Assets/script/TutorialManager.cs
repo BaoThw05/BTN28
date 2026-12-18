@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using TMPro;
 
@@ -496,7 +497,7 @@ public class TutorialManager : MonoBehaviour
     private void FindDialogueObjects()
     {
         if (dialoguePanel == null)
-            dialoguePanel = FindNamedObject("DialoguePanel");
+            dialoguePanel = FindNamedObjectInScene(gameObject.scene, "DialoguePanel");
         if (dialoguePanel == null)
             return;
         if (dialogueText == null)
@@ -507,6 +508,21 @@ public class TutorialManager : MonoBehaviour
             continueButton = FindChildComponent<Button>(dialoguePanel.transform, "ContinueButton");
         if (closeButton == null)
             closeButton = FindChildComponent<Button>(dialoguePanel.transform, "CloseButton");
+    }
+
+    private static GameObject FindNamedObjectInScene(Scene scene, string name)
+    {
+        if (!scene.IsValid() || !scene.isLoaded)
+            return null;
+
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Transform candidate in root.GetComponentsInChildren<Transform>(true))
+                if (candidate.name == name)
+                    return candidate.gameObject;
+        }
+
+        return null;
     }
 
     private static GameObject FindNamedObject(string name)

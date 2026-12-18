@@ -261,14 +261,12 @@ public class TimeController : MonoBehaviour
     {
         inactiveSceneCustomers.Clear();
         nextInactiveCustomerIndex = 0;
-        CustomerAI[] loadedCustomers = Resources.FindObjectsOfTypeAll<CustomerAI>();
+        // Enumerate the hierarchy of this loaded scene directly. Searching
+        // Resources can return prefab assets and skip instantiated customers
+        // in some Editor play-mode reload states.
         List<CustomerAI> sceneCustomers = new List<CustomerAI>();
-        foreach (CustomerAI candidate in loadedCustomers)
-        {
-            if (candidate != null && candidate.gameObject.scene.IsValid() &&
-                candidate.gameObject.scene == gameObject.scene)
-                sceneCustomers.Add(candidate);
-        }
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            sceneCustomers.AddRange(root.GetComponentsInChildren<CustomerAI>(true));
         // Keep guest order predictable: the next scene instance follows the
         // order of customer objects in the Hierarchy (sibling order).
         sceneCustomers.Sort((a, b) => a.transform.GetSiblingIndex().CompareTo(b.transform.GetSiblingIndex()));
@@ -475,8 +473,9 @@ public class TimeController : MonoBehaviour
         if (notifyStory)
         {
             suppressNextNightAdvance = false;
+            bool storyHandledAdvance = StoryProgressionController.NotifyNightAdvance(this, NightNumber);
             NightEnded?.Invoke(NightNumber);
-            if (suppressNextNightAdvance || !nightEndPending)
+            if (storyHandledAdvance || suppressNextNightAdvance || !nightEndPending)
             {
                 suppressNextNightAdvance = false;
                 return;

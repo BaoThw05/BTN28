@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using TMPro;
 
 public sealed class StoryProgressionController : MonoBehaviour
 {
@@ -12,8 +13,11 @@ public sealed class StoryProgressionController : MonoBehaviour
         None,
         PlayCutScreenTimeline,
         PlayTakePicTimeline,
+        PlayNewspaperTimeline,
+        PlayFarmOwnerTimeline,
         PlayAlienAndFarmerTimeline,
         PlayMguyTimeline,
+        PlayWinTimeline,
         RestoreKitchen
     }
 
@@ -25,10 +29,19 @@ public sealed class StoryProgressionController : MonoBehaviour
         NewspaperChoice,
         FarmOwnerChoice,
         Mguy,
-        AlienAndFarmer
+        AlienAndFarmer,
+        ReturnToStart
+    }
+
+    private enum DeferredChoiceAction
+    {
+        None,
+        Newspaper,
+        FarmOwner
     }
 
     private static StoryProgressionController instance;
+    private const string DeferredChoicePlayerPrefsKey = "BurgerDeferredStoryChoice";
 
     [Header("Story money thresholds")]
     [SerializeField, Min(0)] private int takePicMoneyThreshold = 160;
@@ -38,6 +51,7 @@ public sealed class StoryProgressionController : MonoBehaviour
     [SerializeField] private string kitchenSceneName = "Kitchen";
     [SerializeField] private string cutScreenSceneName = "cutScreen";
     [SerializeField] private string mguySceneName = "Mguy";
+    [SerializeField] private string startSceneName = "Start";
     [SerializeField] private string gameOverSceneName = "gameOver";
     [SerializeField] private string newspaperWinSceneName = "win2";
     [SerializeField] private string farmOwnerWinSceneName = "win1_rick";
@@ -53,12 +67,15 @@ public sealed class StoryProgressionController : MonoBehaviour
     private bool suppressMoneyChecks;
     private bool hasMetAlien;
     private bool takePicStarted;
+    private bool takePicPending;
     private bool takePicResolved;
     private bool mguyPending;
     private bool mguyPlayed;
     private int alienAndFarmerDay;
     private bool waitingForChoice;
     private float timeScaleBeforeChoice;
+    private DeferredChoiceAction deferredChoiceAction;
+    private GameObject storyPauseOverlay;
 
     public static void EnsureFor(TimeController controller)
     {
@@ -69,6 +86,22 @@ public sealed class StoryProgressionController : MonoBehaviour
         }
 
         instance.RegisterTimeController(controller);
+    }
+
+    public static bool NotifyNightAdvance(TimeController controller, int day)
+    {
+        if (controller == null)
+            return false;
+
+        EnsureFor(controller);
+        if (instance == null)
+            return false;
+
+        // The controller is persistent, while TimeController is recreated
+        // whenever Kitchen is loaded. Route the day boundary through the
+        // exact instance that owns the Continue button.
+        instance.RegisterTimeController(controller);
+        return instance.OnNightEnded(day);
     }
 
     public static bool TryReopenTakePicChoicesFromGameOver()
@@ -98,6 +131,8 @@ public sealed class StoryProgressionController : MonoBehaviour
         }
 
         instance = this;
+        deferredChoiceAction = (DeferredChoiceAction)PlayerPrefs.GetInt(
+            DeferredChoicePlayerPrefsKey, (int)DeferredChoiceAction.None);
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += OnSceneLoaded;
 
@@ -108,8 +143,6 @@ public sealed class StoryProgressionController : MonoBehaviour
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
-        if (timeController != null)
-            timeController.NightEnded -= OnNightEnded;
         if (economy != null)
             economy.Changed -= OnMoneyChanged;
         CursorUIState.ReleaseFreeCursor(this);
@@ -125,11 +158,7 @@ public sealed class StoryProgressionController : MonoBehaviour
 
         if (timeController != controller)
         {
-            if (timeController != null)
-                timeController.NightEnded -= OnNightEnded;
-
             timeController = controller;
-            timeController.NightEnded += OnNightEnded;
         }
 
         RegisterEconomy(PlayerEconomy.Instance);
@@ -167,6 +196,7 @@ public sealed class StoryProgressionController : MonoBehaviour
             return;
 
         SceneArrivalAction action = nextSceneAction;
+        Debug.Log("Story scene loaded: '" + scene.name + "', action: " + action + ".", this);
         expectedSceneName = null;
         nextSceneAction = SceneArrivalAction.None;
 
@@ -182,6 +212,16 @@ public sealed class StoryProgressionController : MonoBehaviour
                 HideChoiceButtons(scene);
                 PlayDirector(scene, "TakePic", TimelineCompletionAction.TakePicture);
                 break;
+            case SceneArrivalAction.PlayNewspaperTimeline:
+                StopAllDirectors(scene);
+                HideChoiceButtons(scene);
+                PlayDirector(scene, "Bao", TimelineCompletionAction.NewspaperChoice);
+                break;
+            case SceneArrivalAction.PlayFarmOwnerTimeline:
+                StopAllDirectors(scene);
+                HideChoiceButtons(scene);
+                PlayDirector(scene, "ChuTrai", TimelineCompletionAction.FarmOwnerChoice);
+                break;
             case SceneArrivalAction.PlayAlienAndFarmerTimeline:
                 StopAllDirectors(scene);
                 HideChoiceButtons(scene);
@@ -191,6 +231,10 @@ public sealed class StoryProgressionController : MonoBehaviour
                 StopAllDirectors(scene);
                 PlayOnlyDirector(scene, TimelineCompletionAction.Mguy);
                 break;
+            case SceneArrivalAction.PlayWinTimeline:
+                StopAllDirectors(scene);
+                PlayOnlyDirector(scene, TimelineCompletionAction.ReturnToStart);
+                break;
             case SceneArrivalAction.RestoreKitchen:
                 StartCoroutine(RestoreKitchenState());
                 break;
@@ -199,24 +243,82 @@ public sealed class StoryProgressionController : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (waitingForChoice &&
-            (Cursor.lockState != CursorLockMode.None || !Cursor.visible))
+        if (waitingForChoice)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+                ToggleStoryPauseOverlay();
+
             CursorUIState.RequestFreeCursor(this);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
     }
 
-    private void OnNightEnded(int day)
+    private bool OnNightEnded(int day)
     {
         if (timeController == null)
-            return;
+            return false;
+
+        if (deferredChoiceAction == DeferredChoiceAction.None)
+            deferredChoiceAction = (DeferredChoiceAction)PlayerPrefs.GetInt(
+                DeferredChoicePlayerPrefsKey, (int)DeferredChoiceAction.None);
+        Debug.Log("Story controller received end of day " + day +
+                  ". Pending choice: " + deferredChoiceAction +
+                  ", Mguy pending: " + mguyPending +
+                  ", Mguy played: " + mguyPlayed +
+                  ", money: " + (economy != null ? economy.Money : -1) + ".", this);
+
+        if (deferredChoiceAction != DeferredChoiceAction.None)
+        {
+            DeferredChoiceAction choice = deferredChoiceAction;
+            deferredChoiceAction = DeferredChoiceAction.None;
+            mguyPlayed = true;
+            mguyPending = false;
+            PlayerPrefs.DeleteKey(DeferredChoicePlayerPrefsKey);
+            PlayerPrefs.Save();
+            timeController.SuppressNextNightAdvance();
+            Debug.Log("Starting deferred choice timeline: " + choice + ".", this);
+            LoadFlowScene(cutScreenSceneName, choice == DeferredChoiceAction.Newspaper
+                ? SceneArrivalAction.PlayNewspaperTimeline
+                : SceneArrivalAction.PlayFarmOwnerTimeline);
+            return true;
+        }
+
+        // Recheck the balance at the continue button boundary as well as on
+        // money changes, so a missed/reordered economy event cannot skip a
+        // story event scheduled for the next day.
+        CheckMoneyProgression();
+
+        // Money can cross the threshold during a shift, but the story scene
+        // starts only after the player ends the day and chooses to continue.
+        if (takePicPending && !takePicResolved)
+        {
+            if (!timeController.BeginNextNightForStory(false))
+                return true;
+
+            takePicPending = false;
+            if (CameraPurchaseUI.HasCamera)
+            {
+                StartTakePic();
+                return true;
+            }
+
+            if (!timeController.ShowCameraPurchase(OnCameraPurchaseFinished))
+            {
+                takePicStarted = false;
+                CheckMoneyProgression();
+            }
+            return true;
+        }
 
         if (day == timeController.ThirdNightEventNumber && !hasMetAlien)
         {
             timeController.SuppressNightEndScreen();
             if (!timeController.BeginNextNightForStory(false))
-                return;
+                return true;
 
             LoadFlowScene(cutScreenSceneName, SceneArrivalAction.PlayCutScreenTimeline);
-            return;
+            return true;
         }
 
         if (day == alienAndFarmerDay)
@@ -224,19 +326,23 @@ public sealed class StoryProgressionController : MonoBehaviour
             timeController.SuppressNightEndScreen();
             timeController.SuppressNextNightAdvance();
             LoadFlowScene(cutScreenSceneName, SceneArrivalAction.PlayAlienAndFarmerTimeline);
-            return;
+            return true;
         }
 
         if (mguyPending && !mguyPlayed)
         {
+            Debug.Log("Starting Mguy story event after end of day " + day + ".", this);
             timeController.SuppressNightEndScreen();
             if (!timeController.BeginNextNightForStory(true))
-                return;
+                return true;
 
             mguyPlayed = true;
             alienAndFarmerDay = timeController.NightNumber;
             LoadFlowScene(mguySceneName, SceneArrivalAction.PlayMguyTimeline);
+            return true;
         }
+
+        return false;
     }
 
     private void OnMoneyChanged()
@@ -250,8 +356,6 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (waitingForChoice)
             Time.timeScale = timeScaleBeforeChoice;
 
-        if (timeController != null)
-            timeController.NightEnded -= OnNightEnded;
         if (economy != null)
             economy.Changed -= OnMoneyChanged;
 
@@ -266,11 +370,15 @@ public sealed class StoryProgressionController : MonoBehaviour
         suppressMoneyChecks = false;
         hasMetAlien = false;
         takePicStarted = false;
+        takePicPending = false;
         takePicResolved = false;
         mguyPending = false;
         mguyPlayed = false;
         alienAndFarmerDay = 0;
         waitingForChoice = false;
+        deferredChoiceAction = DeferredChoiceAction.None;
+        PlayerPrefs.DeleteKey(DeferredChoicePlayerPrefsKey);
+        PlayerPrefs.Save();
         CursorUIState.ReleaseFreeCursor(this);
     }
 
@@ -285,18 +393,12 @@ public sealed class StoryProgressionController : MonoBehaviour
             economy.Money >= takePicMoneyThreshold)
         {
             takePicStarted = true;
-            if (CameraPurchaseUI.HasCamera)
-            {
-                StartTakePic();
-                return;
-            }
-
-            if (!timeController.ShowCameraPurchase(OnCameraPurchaseFinished))
-                takePicStarted = false;
+            takePicPending = true;
             return;
         }
 
-        if (takePicResolved && !mguyPlayed && !mguyPending &&
+        if (deferredChoiceAction == DeferredChoiceAction.None &&
+            takePicResolved && !mguyPlayed && !mguyPending &&
             economy.Money >= mguyMoneyThreshold)
             mguyPending = true;
     }
@@ -306,6 +408,7 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (!boughtCamera)
         {
             takePicStarted = false;
+            takePicPending = false;
             return;
         }
 
@@ -345,6 +448,10 @@ public sealed class StoryProgressionController : MonoBehaviour
     {
         yield return null;
 
+        // A story choice may have paused the previous scene. Always resume
+        // normal Kitchen gameplay after its scene has finished loading.
+        Time.timeScale = 1f;
+
         PlayerEconomy currentEconomy = PlayerEconomy.Instance;
         if (currentEconomy == null)
         {
@@ -361,6 +468,10 @@ public sealed class StoryProgressionController : MonoBehaviour
             suppressMoneyChecks = false;
         }
         hasSavedMoney = false;
+
+        if (deferredChoiceAction == DeferredChoiceAction.None)
+            deferredChoiceAction = (DeferredChoiceAction)PlayerPrefs.GetInt(
+                DeferredChoicePlayerPrefsKey, (int)DeferredChoiceAction.None);
 
         CursorUIState.ReleaseFreeCursor(this);
         CheckMoneyProgression();
@@ -379,9 +490,12 @@ public sealed class StoryProgressionController : MonoBehaviour
         PlayableDirector[] directors = GetSceneComponents<PlayableDirector>(scene);
         if (directors.Length != 1)
         {
-            Debug.LogError("Expected exactly one PlayableDirector in the Mguy scene, found " +
-                           directors.Length + ".", this);
-            ReturnToKitchen();
+            Debug.LogError("Expected exactly one PlayableDirector in scene '" + scene.name +
+                           "', found " + directors.Length + ".", this);
+            if (completion == TimelineCompletionAction.ReturnToStart)
+                LoadSimpleScene(startSceneName);
+            else
+                ReturnToKitchen();
             return;
         }
 
@@ -409,11 +523,16 @@ public sealed class StoryProgressionController : MonoBehaviour
             return;
         }
 
+        Debug.Log("Playing Timeline '" + directorName + "' in scene '" + scene.name + "'.", director);
         StartDirector(director, completion);
     }
 
     private void StartDirector(PlayableDirector director, TimelineCompletionAction completion)
     {
+        // Story timelines use GameTime. A previous choice or day summary may
+        // have paused the game, which would leave this scene looking frozen
+        // forever even though its audio continues.
+        Time.timeScale = 1f;
         activeDirector = director;
         activeTimelineCompletion = completion;
         director.time = 0d;
@@ -440,6 +559,18 @@ public sealed class StoryProgressionController : MonoBehaviour
             return;
 
         Scene directorScene = director.gameObject.scene;
+        // Unity also raises stopped when a scene is unloading. That is not a
+        // completed story Timeline: its UI has already been destroyed, so do
+        // not run choice callbacks against an unloaded cutScreen scene.
+        if (!directorScene.IsValid() || !directorScene.isLoaded)
+        {
+            director.stopped -= OnDirectorStopped;
+            activeDirector = null;
+            activeTimelineCompletion = TimelineCompletionAction.None;
+            Debug.Log("Ignored Timeline stop from unloaded scene '" + directorScene.name + "'.", this);
+            return;
+        }
+
         director.stopped -= OnDirectorStopped;
         activeDirector = null;
 
@@ -453,8 +584,13 @@ public sealed class StoryProgressionController : MonoBehaviour
                 ReturnToKitchen();
                 break;
             case TimelineCompletionAction.TakePicture:
-                ShowTakePicChoices(directorScene);
+            {
+                StoryChoiceButtonReferences takePicReferences = StoryChoiceButtonReferences.FindActive();
+                ShowTakePicChoices(takePicReferences != null
+                    ? takePicReferences.gameObject.scene
+                    : directorScene);
                 break;
+            }
             case TimelineCompletionAction.NewspaperChoice:
             case TimelineCompletionAction.FarmOwnerChoice:
                 LoadSimpleScene(gameOverSceneName);
@@ -463,7 +599,15 @@ public sealed class StoryProgressionController : MonoBehaviour
                 ReturnToKitchen();
                 break;
             case TimelineCompletionAction.AlienAndFarmer:
-                ShowFinalChoices(directorScene);
+            {
+                StoryChoiceButtonReferences finalReferences = StoryChoiceButtonReferences.FindActive();
+                ShowFinalChoices(finalReferences != null
+                    ? finalReferences.gameObject.scene
+                    : directorScene);
+                break;
+            }
+            case TimelineCompletionAction.ReturnToStart:
+                LoadSimpleScene(startSceneName);
                 break;
         }
     }
@@ -478,6 +622,7 @@ public sealed class StoryProgressionController : MonoBehaviour
             CursorUIState.ReleaseFreeCursor(this);
             return;
         }
+        scene = references.gameObject.scene;
 
         Button[] buttons =
         {
@@ -513,6 +658,7 @@ public sealed class StoryProgressionController : MonoBehaviour
             CursorUIState.ReleaseFreeCursor(this);
             return;
         }
+        scene = references.gameObject.scene;
 
         Button[] buttons =
         {
@@ -540,6 +686,70 @@ public sealed class StoryProgressionController : MonoBehaviour
         timeScaleBeforeChoice = Time.timeScale;
         Time.timeScale = 0f;
         CursorUIState.RequestFreeCursor(this);
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    private void ToggleStoryPauseOverlay()
+    {
+        if (storyPauseOverlay == null)
+            CreateStoryPauseOverlay();
+
+        if (storyPauseOverlay != null)
+            storyPauseOverlay.SetActive(!storyPauseOverlay.activeSelf);
+    }
+
+    private void CreateStoryPauseOverlay()
+    {
+        GameObject canvasObject = new GameObject("StoryChoicePauseCanvas",
+            typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        Canvas canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 500;
+        CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        storyPauseOverlay = canvasObject;
+        storyPauseOverlay.SetActive(false);
+
+        GameObject shade = new GameObject("PauseShade", typeof(RectTransform), typeof(Image));
+        shade.transform.SetParent(canvasObject.transform, false);
+        RectTransform shadeRect = shade.GetComponent<RectTransform>();
+        shadeRect.anchorMin = Vector2.zero;
+        shadeRect.anchorMax = Vector2.one;
+        shadeRect.offsetMin = Vector2.zero;
+        shadeRect.offsetMax = Vector2.zero;
+        shade.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.75f);
+
+        GameObject buttonObject = new GameObject("CancelPauseButton",
+            typeof(RectTransform), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(canvasObject.transform, false);
+        RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
+        buttonRect.anchorMin = new Vector2(0.5f, 0.5f);
+        buttonRect.anchorMax = new Vector2(0.5f, 0.5f);
+        buttonRect.sizeDelta = new Vector2(360f, 100f);
+        buttonObject.GetComponent<Image>().color = new Color(0.85f, 0.85f, 0.85f, 1f);
+        buttonObject.GetComponent<Button>().onClick.AddListener(CloseStoryPauseOverlay);
+
+        GameObject labelObject = new GameObject("CancelPauseLabel",
+            typeof(RectTransform), typeof(TextMeshProUGUI));
+        labelObject.transform.SetParent(buttonObject.transform, false);
+        RectTransform labelRect = labelObject.GetComponent<RectTransform>();
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = Vector2.zero;
+        labelRect.offsetMax = Vector2.zero;
+        TextMeshProUGUI label = labelObject.GetComponent<TextMeshProUGUI>();
+        label.text = "TIẾP TỤC  (ESC)";
+        label.alignment = TextAlignmentOptions.Center;
+        label.fontSize = 40f;
+        label.raycastTarget = false;
+    }
+
+    private void CloseStoryPauseOverlay()
+    {
+        if (storyPauseOverlay != null)
+            storyPauseOverlay.SetActive(false);
     }
 
     private void EndWaitingForChoice()
@@ -554,10 +764,14 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (!waitingForChoice)
             return;
 
+        Debug.Log("Selected Night 1 newspaper choice; returning to Kitchen for one selling day.", this);
         takePicResolved = true;
+        deferredChoiceAction = DeferredChoiceAction.Newspaper;
+        mguyPending = false;
+        PlayerPrefs.SetInt(DeferredChoicePlayerPrefsKey, (int)deferredChoiceAction);
+        PlayerPrefs.Save();
         EndWaitingForChoice();
-        HideChoiceButtons(SceneManager.GetActiveScene());
-        PlayDirectorInCurrentScene("Bao", TimelineCompletionAction.NewspaperChoice);
+        ReturnToKitchen();
     }
 
     private void ChooseFarmOwner()
@@ -565,10 +779,14 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (!waitingForChoice)
             return;
 
+        Debug.Log("Selected Night 1 farm-owner choice; returning to Kitchen for one selling day.", this);
         takePicResolved = true;
+        deferredChoiceAction = DeferredChoiceAction.FarmOwner;
+        mguyPending = false;
+        PlayerPrefs.SetInt(DeferredChoicePlayerPrefsKey, (int)deferredChoiceAction);
+        PlayerPrefs.Save();
         EndWaitingForChoice();
-        HideChoiceButtons(SceneManager.GetActiveScene());
-        PlayDirectorInCurrentScene("ChuTrai", TimelineCompletionAction.FarmOwnerChoice);
+        ReturnToKitchen();
     }
 
     private void ChooseNoAction()
@@ -576,7 +794,13 @@ public sealed class StoryProgressionController : MonoBehaviour
         if (!waitingForChoice)
             return;
 
+        Debug.Log("Selected No Action; resume normal sales and allow the Mguy threshold event.", this);
         takePicResolved = true;
+        deferredChoiceAction = DeferredChoiceAction.None;
+        mguyPlayed = false;
+        mguyPending = economy != null && economy.Money >= mguyMoneyThreshold;
+        PlayerPrefs.DeleteKey(DeferredChoicePlayerPrefsKey);
+        PlayerPrefs.Save();
         EndWaitingForChoice();
         HideChoiceButtons(SceneManager.GetActiveScene());
         ReturnToKitchen();
@@ -589,7 +813,7 @@ public sealed class StoryProgressionController : MonoBehaviour
 
         EndWaitingForChoice();
         HideChoiceButtons(SceneManager.GetActiveScene());
-        LoadSimpleScene(sceneName);
+        LoadFlowScene(sceneName, SceneArrivalAction.PlayWinTimeline);
     }
 
     private void ChooseFinalNewspaper()
@@ -619,6 +843,7 @@ public sealed class StoryProgressionController : MonoBehaviour
                                "' does not belong to scene '" + scene.name + "'.", button);
                 return false;
             }
+
         }
 
         foreach (Button button in buttons)
@@ -644,14 +869,15 @@ public sealed class StoryProgressionController : MonoBehaviour
     private StoryChoiceButtonReferences GetChoiceButtonReferences(Scene scene)
     {
         StoryChoiceButtonReferences references = StoryChoiceButtonReferences.FindForScene(scene);
-        return references != null ? references : FindInScene<StoryChoiceButtonReferences>(scene);
+        if (references == null && scene.IsValid() && scene.isLoaded)
+            references = FindInScene<StoryChoiceButtonReferences>(scene);
+        return references != null ? references : StoryChoiceButtonReferences.FindActive();
     }
 
     private void LogMissingChoiceReferences(Scene scene)
     {
-        Debug.LogError("No active StoryChoiceButtonReferences component was found in scene '" +
-                       scene.name + "' (loaded: " + scene.isLoaded + "). Save the cutScreen scene, " +
-                       "then stop and restart Play Mode.", this);
+        Debug.LogError("No live StoryChoiceButtonReferences component could be found for scene '" +
+                       scene.name + "' (loaded: " + scene.isLoaded + ").", this);
     }
 
     private static void SetButtonsInactive(params Button[] buttons)
