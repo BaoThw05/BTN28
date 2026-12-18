@@ -615,6 +615,11 @@ public class TimeController : MonoBehaviour
             {
                 showDayTestButton = false;
                 CursorUIState.ReleaseFreeCursor(this);
+                // Treat the editor test skip as a completed workday for the
+                // daily earnings gate without modifying the player's cash.
+                earnedMoneyToday = Mathf.Max(earnedMoneyToday, minimumDailyEarnings);
+                PlayerPrefs.SetInt(EarnedTodayPlayerPrefsKey, earnedMoneyToday);
+                PlayerPrefs.Save();
                 EndNight();
             }
         }
