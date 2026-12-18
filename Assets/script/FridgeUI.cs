@@ -56,7 +56,10 @@ public class FridgeUI : MonoBehaviour
             {
                 itemName = itemNames[i],
                 label = GetLabel(itemNames[i]),
-                prefab = itemPrefabs[i]
+                prefab = itemPrefabs[i],
+                count = itemNames[i] == "RawMeat"
+                    ? PlayerEconomy.GetFridgeStock("shop_meat", 5)
+                    : 5
             });
         }
 
@@ -294,6 +297,12 @@ public class FridgeUI : MonoBehaviour
             return;
         if (!player.TryPickUpFridgeIngredient(slot.itemName, slot.prefab))
             return;
+
+        if (slot.itemName == "RawMeat" && !PlayerEconomy.TryConsumeFridgeStock("shop_meat", 5))
+        {
+            Debug.LogError("Could not decrement raw meat stock after pickup.", this);
+            return;
+        }
 
         slot.count--;
         slot.countText.text = "x" + slot.count;
