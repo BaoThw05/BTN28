@@ -2236,7 +2236,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &168141865
 Transform:
   m_ObjectHideFlags: 0
@@ -10270,11 +10270,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TimeController
   dayDurationSeconds: 99999
   startHour: 23
+  closingHour: 22
+  minimumDailyEarnings: 40
   timeText: {fileID: 0}
   nightText: {fileID: 0}
   daySummaryScreen: {fileID: 0}
   cameraHudSprite: {fileID: 0}
   farmerPrefab: {fileID: 0}
+  customerPrefabs: []
   thirdNightEventNumber: 3
   onNightEnded:
     m_PersistentCalls:
@@ -10873,7 +10876,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!320 &545231994
 PlayableDirector:
   m_ObjectHideFlags: 0
