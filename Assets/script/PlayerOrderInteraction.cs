@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections;
 using TMPro;
 using UnityEngine;
 
@@ -42,6 +43,21 @@ public class PlayerOrderInteraction : MonoBehaviour
     [SerializeField] private GameObject packagedBurgerPrefab;
     [SerializeField] private GameObject servingTrayPrefab;
     [SerializeField] private GameObject trashBinPrefab;
+    [SerializeField] private GameObject coffeeCupPrefab;
+    [SerializeField, Min(0.1f)] private float coffeeBrewDuration = 3f;
+    [SerializeField, Min(0.1f)] private float coffeeCupOutputScale = 1.6f;
+
+    [Header("Audio Clips")]
+    [SerializeField] private AudioClip backgroundMusicClip;
+    [SerializeField] private AudioClip choppingSoundClip;
+    [SerializeField] private AudioClip fryingLoopClip;
+    [SerializeField] private AudioClip coffeeBrewingLoopClip;
+
+    [Header("Audio Sources (created automatically if empty)")]
+    [SerializeField] private AudioSource backgroundMusicSource;
+    [SerializeField] private AudioSource effectsSource;
+    [SerializeField] private AudioSource fryingAudioSource;
+    [SerializeField] private AudioSource coffeeAudioSource;
 
     [Header("Money")]
     [SerializeField] private int startingMoney;
@@ -57,6 +73,8 @@ public class PlayerOrderInteraction : MonoBehaviour
     private Vector3 carriedIngredientOriginalScale;
     private Transform assemblyTable;
     private Transform cuttingBoard;
+    private Transform coffeeMachine;
+    private Transform coffeeServingSurface;
     private Transform preparationModelRoot;
     private CustomerAI activeOrder;
     private bool lastDeliveredFoodContainsBurntMeat;
@@ -65,6 +83,7 @@ public class PlayerOrderInteraction : MonoBehaviour
     private bool meatCooked;
     private bool meatBurnt;
     private bool isChopping;
+    private bool isBrewingCoffee;
     private float meatCookTimer;
     private float meatBurnTimer;
     private GameObject panMeatVisual;
@@ -83,7 +102,19 @@ public class PlayerOrderInteraction : MonoBehaviour
     {
         if (playerCamera == null)
             playerCamera = Camera.main;
+        if (moneyText == null)
+        {
+            foreach (TMP_Text candidate in FindObjectsOfType<TMP_Text>(true))
+            {
+                if (string.Equals(candidate.gameObject.name, "moneyText", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    moneyText = candidate;
+                    break;
+                }
+            }
+        }
         FindPreparationAnimator();
+        ConfigureAudioSources();
         economy = PlayerEconomy.Instance;
         if (economy == null)
         {
@@ -102,6 +133,78 @@ public class PlayerOrderInteraction : MonoBehaviour
     {
         if (economy != null)
             economy.Changed -= UpdateMoneyText;
+        StopLoop(fryingAudioSource);
+        StopLoop(coffeeAudioSource);
+    }
+
+    private void ConfigureAudioSources()
+    {
+        backgroundMusicSource = EnsureAudioSource(backgroundMusicSource, "BackgroundMusicSource");
+        effectsSource = EnsureAudioSource(effectsSource, "EffectsSource");
+        fryingAudioSource = EnsureAudioSource(fryingAudioSource, "FryingAudioSource");
+        coffeeAudioSource = EnsureAudioSource(coffeeAudioSource, "CoffeeAudioSource");
+
+        backgroundMusicSource.clip = backgroundMusicClip;
+        backgroundMusicSource.loop = true;
+        backgroundMusicSource.volume = 0.3f;
+        effectsSource.loop = false;
+        fryingAudioSource.loop = true;
+        coffeeAudioSource.loop = true;
+        if (backgroundMusicClip != null && !backgroundMusicSource.isPlaying)
+            backgroundMusicSource.Play();
+    }
+
+    private AudioSource EnsureAudioSource(AudioSource source, string sourceName)
+    {
+        if (source == null)
+        {
+            Transform child = transform.Find(sourceName);
+            GameObject sourceObject = child != null ? child.gameObject : new GameObject(sourceName);
+            if (child == null)
+                sourceObject.transform.SetParent(transform, false);
+            source = sourceObject.GetComponent<AudioSource>();
+            if (source == null)
+                source = sourceObject.AddComponent<AudioSource>();
+        }
+
+        source.playOnAwake = false;
+        source.spatialBlend = 0f;
+        source.dopplerLevel = 0f;
+        return source;
+    }
+
+    private static void PlayLoop(AudioSource source, AudioClip clip)
+    {
+        if (source == null || clip == null)
+            return;
+        if (source.isPlaying && source.clip == clip)
+            return;
+        source.Stop();
+        source.clip = clip;
+        source.loop = true;
+        source.Play();
+    }
+
+    private static void StopLoop(AudioSource source)
+    {
+        if (source != null && source.isPlaying)
+            source.Stop();
+    }
+
+    public void SetBackgroundMusicPlaying(bool shouldPlay)
+    {
+        if (backgroundMusicSource == null || backgroundMusicClip == null)
+            return;
+
+        if (shouldPlay)
+        {
+            if (!backgroundMusicSource.isPlaying)
+                backgroundMusicSource.Play();
+        }
+        else if (backgroundMusicSource.isPlaying)
+        {
+            backgroundMusicSource.Stop();
+        }
     }
 
     private void ConfigureCookingStations()
@@ -122,6 +225,16 @@ public class PlayerOrderInteraction : MonoBehaviour
             });
         }
         ConfigureStation("pan_B", CookingStation.StationType.Pan);
+        GameObject coffeeMachineObject = GameObject.Find("Cafe_Coffee_Machine_1");
+        if (coffeeMachineObject != null)
+        {
+            coffeeMachine = coffeeMachineObject.transform;
+            GetOrAddStation(coffeeMachineObject, CookingStation.StationType.CoffeeMachine);
+            EnsureClickableSurfaceCollider(coffeeMachineObject);
+        }
+        coffeeServingSurface = GameObject.Find("crate_lid")?.transform;
+        if (coffeeServingSurface == null)
+            coffeeServingSurface = GameObject.Find("crate_lid (1)")?.transform;
         ConfigureTrashBin();
 
         // Use one assembly target only. Registering both duplicate crate lids as
@@ -263,6 +376,11 @@ public class PlayerOrderInteraction : MonoBehaviour
         if (clicked && ShopNpc.TryOpenShopAtCamera(playerCamera))
             return;
 
+        // The machine has many small decorative parts; use its visible bounds
+        // so E and mouse clicks also work when the center reticle is on a tray.
+        if (TryInteractWithCoffeeMachine(pressedInteract, clicked))
+            return;
+
         if (clicked && !HasFood && string.IsNullOrEmpty(carriedIngredient))
         {
             if (TryPickUpFood() || TryPickUpPlacedIngredient())
@@ -371,10 +489,119 @@ public class PlayerOrderInteraction : MonoBehaviour
             case CookingStation.StationType.Pan:
                 UsePan(station);
                 break;
+            case CookingStation.StationType.CoffeeMachine:
+                StartCoffeeBrew();
+                break;
             case CookingStation.StationType.TrashBin:
                 DiscardCarriedItem();
                 break;
         }
+    }
+
+    private void StartCoffeeBrew()
+    {
+        if (!TutorialManager.CanUseStation(CookingStation.StationType.CoffeeMachine, carriedIngredient))
+        {
+            ShowActionMessage("Hãy hoàn thành hướng dẫn trước khi pha cà phê nhé.", 2f);
+            return;
+        }
+        if (isBrewingCoffee)
+        {
+            ShowActionMessage("Máy đang pha cà phê, chờ một chút nhé.", 2f);
+            return;
+        }
+        if (HasFood || !string.IsNullOrEmpty(carriedIngredient))
+        {
+            ShowActionMessage("Đặt món đang cầm xuống trước khi pha cà phê.", 2f);
+            return;
+        }
+        if (coffeeCupPrefab == null || coffeeServingSurface == null)
+        {
+            ShowActionMessage("Chưa gán prefab ly cà phê hoặc bàn crate_lid.", 3f);
+            return;
+        }
+        StartCoroutine(BrewCoffee());
+        TutorialManager.NotifyCoffeeBrewingStarted();
+    }
+
+    private bool TryInteractWithCoffeeMachine(bool pressedInteract, bool clicked)
+    {
+        if (coffeeMachine == null || playerCamera == null || (!pressedInteract && !clicked) ||
+            Vector3.Distance(transform.position, coffeeMachine.position) > stationUseDistance + 2f)
+            return false;
+
+        Vector2 pointerPosition = Cursor.lockState == CursorLockMode.Locked
+            ? new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)
+            : Input.mousePosition;
+        Renderer[] renderers = coffeeMachine.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer itemRenderer in renderers)
+        {
+            if (itemRenderer == null || !itemRenderer.enabled)
+                continue;
+
+            Bounds bounds = itemRenderer.bounds;
+            Vector3 center = bounds.center;
+            Vector3 extents = bounds.extents;
+            float minX = float.PositiveInfinity;
+            float minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float maxY = float.NegativeInfinity;
+            bool hasVisibleCorner = false;
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                Vector3 corner = center + Vector3.Scale(extents, new Vector3(x, y, z));
+                Vector3 screenPoint = playerCamera.WorldToScreenPoint(corner);
+                if (screenPoint.z <= 0f)
+                    continue;
+
+                hasVisibleCorner = true;
+                minX = Mathf.Min(minX, screenPoint.x);
+                minY = Mathf.Min(minY, screenPoint.y);
+                maxX = Mathf.Max(maxX, screenPoint.x);
+                maxY = Mathf.Max(maxY, screenPoint.y);
+            }
+
+            if (hasVisibleCorner && pointerPosition.x >= minX - 12f && pointerPosition.x <= maxX + 12f &&
+                pointerPosition.y >= minY - 12f && pointerPosition.y <= maxY + 12f)
+            {
+                StartCoffeeBrew();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private IEnumerator BrewCoffee()
+    {
+        isBrewingCoffee = true;
+        PlayLoop(coffeeAudioSource, coffeeBrewingLoopClip);
+        ShowActionMessage("Đang pha cà phê...", coffeeBrewDuration);
+        float elapsed = 0f;
+        while (elapsed < coffeeBrewDuration)
+        {
+            if (cartoonSmokeBurstPrefab != null && coffeeMachine != null)
+                SpawnCartoonSmokeBurst(cartoonSmokeBurstPrefab, coffeeMachine, false, false, true);
+            float wait = Mathf.Min(0.75f, coffeeBrewDuration - elapsed);
+            yield return new WaitForSeconds(wait);
+            elapsed += wait;
+        }
+
+        StopLoop(coffeeAudioSource);
+        GameObject cup = InstantiatePrefab(coffeeCupPrefab);
+        if (cup != null)
+        {
+            cup.transform.localScale *= coffeeCupOutputScale;
+            cup = PlaceVisualOnSurface("Coffee", cup, coffeeServingSurface);
+            FoodItem foodItem = cup.GetComponent<FoodItem>();
+            if (foodItem == null)
+                foodItem = cup.AddComponent<FoodItem>();
+            foodItem.SetFoodName("Coffee");
+            ShowActionMessage("Cà phê đã pha xong! Lấy ly trên crate_lid để giao khách.", 3f);
+            TutorialManager.NotifyCoffeeReady();
+        }
+        isBrewingCoffee = false;
     }
 
     private void DiscardCarriedItem()
@@ -403,6 +630,7 @@ public class PlayerOrderInteraction : MonoBehaviour
 
         if (meatOnPan && panMeatVisual != null)
         {
+            StopLoop(fryingAudioSource);
             Destroy(panMeatVisual);
             panMeatVisual = null;
             panMeatRenderer = null;
@@ -558,6 +786,7 @@ public class PlayerOrderInteraction : MonoBehaviour
             meatCookTimer = meatCookDuration;
             meatBurnTimer = meatBurnWindow;
             activePanStation = station;
+            PlayLoop(fryingAudioSource, fryingLoopClip);
             panMeatVisual = carriedIngredientVisual;
             carriedIngredientVisual = null;
             carriedIngredient = null;
@@ -581,6 +810,7 @@ public class PlayerOrderInteraction : MonoBehaviour
         }
 
         meatOnPan = false;
+        StopLoop(fryingAudioSource);
         if (meatBurnt)
         {
             ingredients.Add("BurntMeat");
@@ -671,25 +901,37 @@ public class PlayerOrderInteraction : MonoBehaviour
     }
 
     private void SpawnCartoonSmokeBurst(GameObject smokePrefab, Transform surface,
-        bool isCuttingBoard, bool isBurntFire)
+        bool isCuttingBoard, bool isBurntFire, bool isCoffeeMachine = false)
     {
-        Bounds bounds = isCuttingBoard ? GetBounds(surface) : GetPanBounds(surface);
+        Bounds bounds = isCuttingBoard || isCoffeeMachine ? GetBounds(surface) : GetPanBounds(surface);
         Vector3 center = new Vector3(bounds.center.x, bounds.max.y + 0.08f, bounds.center.z);
-        float radiusX = isCuttingBoard ? Mathf.Min(bounds.extents.x * 0.62f, 0.4f) : 0.22f;
-        float radiusZ = isCuttingBoard ? Mathf.Min(bounds.extents.z * 0.62f, 0.3f) : 0.22f;
+        if (isCoffeeMachine)
+        {
+            center.y = bounds.center.y;
+            Vector3 towardCamera = playerCamera != null
+                ? playerCamera.transform.position - center
+                : -surface.forward;
+            towardCamera.y = 0f;
+            if (towardCamera.sqrMagnitude > 0.001f)
+                center += towardCamera.normalized * 0.45f;
+        }
+        float radiusX = isCuttingBoard || isCoffeeMachine ? Mathf.Min(bounds.extents.x * 0.35f, 0.4f) : 0.22f;
+        float radiusZ = isCuttingBoard || isCoffeeMachine ? Mathf.Min(bounds.extents.z * 0.35f, 0.3f) : 0.22f;
 
-        int burstCount = 2;
+        int burstCount = isCoffeeMachine ? 1 : 2;
         for (int i = 0; i < burstCount; i++)
         {
             float side = i == 0 ? -1f : 1f;
-            Vector3 position = center + new Vector3(
-                side * Random.Range(radiusX * 0.55f, radiusX),
-                Random.Range(0f, 0.08f),
-                Random.Range(-radiusZ, radiusZ));
+            Vector3 position = isCoffeeMachine
+                ? center
+                : center + new Vector3(
+                    side * Random.Range(radiusX * 0.55f, radiusX),
+                    Random.Range(0f, 0.08f),
+                    Random.Range(-radiusZ, radiusZ));
             GameObject burst = Instantiate(smokePrefab, position,
                 Quaternion.Euler(0f, Random.Range(0f, 360f), 0f));
-            burst.name = isBurntFire ? "BurntMeatFire" : "CartoonSmokeBurst";
-            burst.transform.localScale *= isBurntFire ? 0.38f : 0.32f;
+            burst.name = isBurntFire ? "BurntMeatFire" : isCoffeeMachine ? "CoffeeCartoonSteam" : "CartoonSmokeBurst";
+            burst.transform.localScale *= isBurntFire ? 0.38f : isCoffeeMachine ? 0.24f : 0.32f;
 
             float lifetime = 0.8f;
             ParticleSystem[] particleSystems = burst.GetComponentsInChildren<ParticleSystem>(true);
@@ -951,7 +1193,17 @@ public class PlayerOrderInteraction : MonoBehaviour
                 Debug.LogWarning("Preparation Animator has no 'Cutting Vegetables' state. Assign the ChibiAnimator controller.", preparationAnimator);
         }
 
-        yield return new WaitForSeconds(Mathf.Max(0.1f, choppingDuration));
+        float chopElapsed = 0f;
+        float chopSoundInterval = 0.65f;
+        while (chopElapsed < choppingDuration)
+        {
+            if (effectsSource != null && choppingSoundClip != null)
+                effectsSource.PlayOneShot(choppingSoundClip);
+
+            float wait = Mathf.Min(chopSoundInterval, choppingDuration - chopElapsed);
+            yield return new WaitForSeconds(wait);
+            chopElapsed += wait;
+        }
 
         if (preparationAnimator != null)
         {
@@ -1060,6 +1312,7 @@ public class PlayerOrderInteraction : MonoBehaviour
             case "ChoppedCheese": return choppedCheesePrefab;
             case "BunBottom": return bunBottomPrefab;
             case "BunTop": return bunTopPrefab;
+            case "Coffee": return coffeeCupPrefab;
             default: return null;
         }
     }
@@ -1477,24 +1730,11 @@ public class PlayerOrderInteraction : MonoBehaviour
     private void OnGUI()
     {
         DrawAimDot();
-
-        string message = meatOnPan
-            ? "Thịt trên chảo: " + (meatBurnt ? "CHÁY ĐEN" : meatCooked ? "CHÍN NÂU" : "SỐNG ĐỎ")
-            : Time.time < actionMessageUntil ? actionMessage : null;
-        if (string.IsNullOrEmpty(message))
-            return;
-        Rect panel = new Rect(Screen.width * 0.5f - 260f, Screen.height - 85f, 520f, 42f);
-        GUI.Box(panel, GUIContent.none);
-        GUIStyle style = new GUIStyle(GUI.skin.label);
-        style.alignment = TextAnchor.MiddleCenter;
-        style.fontSize = 18;
-        style.normal.textColor = meatOnPan ? meatBurnt ? Color.black : meatCooked ? new Color(0.45f, 0.2f, 0.05f) : Color.red : Color.white;
-        GUI.Label(panel, message, style);
     }
 
     private void DrawAimDot()
     {
-        if (FridgeUI.IsOpen)
+        if (FridgeUI.IsOpen || DayTransitionScreen.IsTransitioning)
             return;
 
         if (Cursor.lockState != CursorLockMode.Locked)

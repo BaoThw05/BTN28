@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8d68a28648519b1468c646ec7ca2e7a4, type: 3}
   m_Name: onion
   m_EditorClassIdentifier: Assembly-CSharp::ShopItem
-  itemId: 46030710440c4aca9046972ea9c1febc
+  itemId: shop_onion
   itemName: Onion
-  price: 5
+  price: 1
   icon: {fileID: 273207454, guid: 134752adbfe517346986f67f02df30ee, type: 3}
