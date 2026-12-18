@@ -146,12 +146,18 @@ public class PlayerOrderInteraction : MonoBehaviour
 
         backgroundMusicSource.clip = backgroundMusicClip;
         backgroundMusicSource.loop = true;
-        backgroundMusicSource.volume = 0.3f;
+        ApplySoundSettings();
         effectsSource.loop = false;
         fryingAudioSource.loop = true;
         coffeeAudioSource.loop = true;
         if (backgroundMusicClip != null && !backgroundMusicSource.isPlaying)
             backgroundMusicSource.Play();
+    }
+
+    public void ApplySoundSettings()
+    {
+        backgroundMusicSource.volume = SoundSettings.Music;
+        effectsSource.volume = fryingAudioSource.volume = coffeeAudioSource.volume = SoundSettings.Effects;
     }
 
     private AudioSource EnsureAudioSource(AudioSource source, string sourceName)

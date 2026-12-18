@@ -2,6 +2,23 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 public class MainMenu : MonoBehaviour
 {
+    [SerializeField] private Texture2D audioPaper;
+    [SerializeField] private AudioSource menuMusic;
+    [SerializeField] private UnityEngine.UI.Button[] audioButtons;
+    private SoundSettings sound;
+
+    private void Awake()
+    {
+        sound = new SoundSettings(this, audioPaper, menuMusic);
+        foreach (var button in audioButtons)
+            button.onClick.AddListener(sound.Open);
+    }
+
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape)) sound.Close();
+    }
+
     private void OnEnable()
     {
         // Menu cần con trỏ để người chơi chọn nút sau khi quay lại từ scene khác.
@@ -10,6 +27,7 @@ public class MainMenu : MonoBehaviour
 
     private void OnDisable()
     {
+        sound?.Close();
         CursorUIState.ReleaseFreeCursor(this);
     }
 

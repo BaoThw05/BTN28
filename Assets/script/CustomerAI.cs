@@ -58,6 +58,7 @@ public class CustomerAI : MonoBehaviour
     private Vector3 spawnPosition;
     private bool isTutorialCustomer;
     private bool pausedForNextDay;
+    private bool dismissedAtClosing;
     private bool usingDirectWalkFallback;
     private bool dayThreeBurgerDelivered;
     private bool dayThreeCoffeeDelivered;
@@ -264,7 +265,7 @@ public class CustomerAI : MonoBehaviour
             }
 
             TimeController timeController = TimeController.Instance;
-            if (timeController != null && timeController.NotifyCustomerFinished(this, !isTutorialCustomer))
+            if (timeController != null && timeController.NotifyCustomerFinished(this, !isTutorialCustomer && !dismissedAtClosing))
                 return;
 
             Destroy(gameObject);
@@ -548,6 +549,28 @@ public class CustomerAI : MonoBehaviour
         }
     }
 
+    public void LeaveForClosing()
+    {
+        HideOrderDisplay();
+        DismissReviewPopup();
+        if (timerSlider != null)
+            timerSlider.gameObject.SetActive(false);
+        // A guest already leaving has settled their order. Keep that visit counted.
+        if (state == OrderState.Leaving)
+            return;
+
+        dismissedAtClosing = true;
+        usingDirectWalkFallback = false;
+        state = OrderState.Leaving;
+        leavingWaitTimer = 0f;
+        if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
+            agent.isStopped = false;
+            agent.SetDestination(exitPoint != null ? exitPoint.position : spawnPosition);
+            StartWalking();
+        }
+    }
+
     public void PauseForNextDay()
     {
         pausedForNextDay = true;
@@ -630,6 +653,7 @@ public class CustomerAI : MonoBehaviour
 
     public void StartNextGuest(int guestIndex)
     {
+        dismissedAtClosing = false;
         pausedForNextDay = false;
         isTutorialCustomer = false;
         CancelInvoke(nameof(HideOrderDisplay));
@@ -1232,6 +1256,17 @@ public class CustomerAI : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (orderPoint != null && (state == OrderState.WaitingForAcceptance || state == OrderState.Preparing))
+        {
+            // Face the shop independently of the last path segment and prefab root rotation.
+            Vector3 facing = Vector3.ProjectOnPlane(orderPoint.forward, Vector3.up);
+            if (facing.sqrMagnitude > 0.0001f)
+            {
+                Transform appearance = animator != null ? animator.transform : transform;
+                appearance.rotation = Quaternion.LookRotation(facing, Vector3.up);
+            }
+        }
+
         if (Camera.main != null && orderCanvasObject != null && orderCanvasObject.activeSelf)
             orderCanvasObject.transform.rotation = Camera.main.transform.rotation;
     }

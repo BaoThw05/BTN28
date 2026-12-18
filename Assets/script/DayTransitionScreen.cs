@@ -9,7 +9,8 @@ public class DayTransitionScreen : MonoBehaviour
 
     [SerializeField] private CanvasGroup canvasGroup;
     [SerializeField] private TMP_Text dayText;
-    [SerializeField, Min(0f)] private float holdDuration = 9.5f;
+    [SerializeField, Min(0f)] private float holdDuration = 3.5f;
+    [SerializeField, Min(0f)] private float nextDayHoldDuration = 1f;
     [SerializeField, Min(0.01f)] private float fadeDuration = 0.5f;
 
     private Coroutine transitionRoutine;
@@ -58,23 +59,29 @@ public class DayTransitionScreen : MonoBehaviour
 
     public void ShowDay(int dayNumber, Action onComplete = null)
     {
+        gameObject.SetActive(true);
+        if (!isActiveAndEnabled)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
         if (dayText != null)
             dayText.text = string.Concat("Ng", (char)0x00E0, "y ", Mathf.Max(1, dayNumber));
 
-        gameObject.SetActive(true);
         if (transitionRoutine != null)
             StopCoroutine(transitionRoutine);
-        transitionRoutine = StartCoroutine(PlayTransition(onComplete));
+        transitionRoutine = StartCoroutine(PlayTransition(dayNumber == 1 ? holdDuration : nextDayHoldDuration, onComplete));
     }
 
-    private IEnumerator PlayTransition(Action onComplete)
+    private IEnumerator PlayTransition(float duration, Action onComplete)
     {
         IsTransitioning = true;
         canvasGroup.alpha = 1f;
         canvasGroup.interactable = false;
         canvasGroup.blocksRaycasts = true;
 
-        yield return new WaitForSecondsRealtime(holdDuration);
+        yield return new WaitForSecondsRealtime(duration);
 
         float elapsed = 0f;
         while (elapsed < fadeDuration)
