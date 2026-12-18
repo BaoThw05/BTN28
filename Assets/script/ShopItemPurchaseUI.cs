@@ -136,6 +136,8 @@ public class ShopItemPurchaseUI : MonoBehaviour
             return;
         }
 
+        ShopNpc.NotifyFarmShopPurchaseCompleted();
+
         if (quantityInput != null) quantityInput.text = "1";
         Refresh();
     }

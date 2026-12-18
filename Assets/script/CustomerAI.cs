@@ -6,6 +6,10 @@ using TMPro;
 
 public class CustomerAI : MonoBehaviour
 {
+    private static Sprite reviewStarSprite;
+    private static int cachedDayTwoOrderNight = -1;
+    private static string[] cachedDayTwoOrders;
+
     private enum OrderState
     {
         WalkingToCounter,
@@ -28,9 +32,12 @@ public class CustomerAI : MonoBehaviour
     [SerializeField] private Sprite cheeseBurgerImage;
     [SerializeField] private Sprite beefLettuceTomatoImage;
     [SerializeField] private Sprite fullBurgerImage;
-    [SerializeField] private float orderWaitTime = 60f;
+    [SerializeField] private Sprite coffeeImage;
+    [SerializeField] private float orderWaitTime = 90f;
+    [SerializeField, Min(30f)] private float dayThreeComboWaitTime = 180f;
     [SerializeField] private float interactionDistance = 3f;
     [SerializeField] private int rewardMoney = 10;
+    [SerializeField, Min(0.1f)] private float directWalkSpeed = 2.2f;
     [Tooltip("Giữ nguyên hướng nhân vật khi NavMeshAgent di chuyển, dùng cho model không có rig xoay.")]
     [SerializeField] private bool keepAgentFacingForward;
     [SerializeField] private Transform exitPoint;
@@ -50,6 +57,10 @@ public class CustomerAI : MonoBehaviour
     private Vector3 spawnPosition;
     private bool isTutorialCustomer;
     private bool pausedForNextDay;
+    private bool usingDirectWalkFallback;
+    private bool dayThreeBurgerDelivered;
+    private bool dayThreeCoffeeDelivered;
+    private float normalOrderWaitTime;
     private GameObject reviewPopup;
     private GameObject ingredientsPopupCanvas;
     private GameObject ingredientsPanel;
@@ -76,6 +87,14 @@ public class CustomerAI : MonoBehaviour
     {
         switch (NormalizeOrderKey(requestedFood))
         {
+            case "burgercoffee":
+                return new[]
+                {
+                    "BunBottom", "CookedMeat", "ChoppedLettuce", "ChoppedTomato",
+                    "ChoppedOnion", "ChoppedCheese", "BunTop", "Coffee"
+                };
+            case "coffee":
+                return new[] { "Coffee" };
             case "beefburger":
                 return new[] { "BunBottom", "CookedMeat", "BunTop" };
             case "cheeseburger":
@@ -91,6 +110,11 @@ public class CustomerAI : MonoBehaviour
         }
     }
 
+    private void Awake()
+    {
+        normalOrderWaitTime = orderWaitTime;
+    }
+
     private void Start()
     {
         animator = FindCustomerAnimator();
@@ -100,6 +124,7 @@ public class CustomerAI : MonoBehaviour
             agent = GetComponent<NavMeshAgent>();
         if (agent == null)
             agent = gameObject.AddComponent<NavMeshAgent>();
+        ResolveOrderPoint();
         if (agent != null && keepAgentFacingForward)
             agent.updateRotation = false;
         AlignCustomerAppearanceToGround();
@@ -121,7 +146,7 @@ public class CustomerAI : MonoBehaviour
             orderCanvasObject.SetActive(false);
 
         if (agent != null && agent.enabled && !agent.isOnNavMesh &&
-            NavMesh.SamplePosition(transform.position, out NavMeshHit spawnHit, 3f, NavMesh.AllAreas))
+            NavMesh.SamplePosition(transform.position, out NavMeshHit spawnHit, 10f, NavMesh.AllAreas))
         {
             agent.Warp(spawnHit.position);
         }
@@ -130,6 +155,10 @@ public class CustomerAI : MonoBehaviour
         {
             agent.SetDestination(orderPoint.position);
             StartWalking();
+        }
+        else if (orderPoint != null)
+        {
+            BeginDirectWalkFallback(orderPoint.position);
         }
         else
         {
@@ -193,10 +222,22 @@ public class CustomerAI : MonoBehaviour
         if (pausedForNextDay)
             return;
 
+        if (usingDirectWalkFallback)
+        {
+            UpdateDirectWalkFallback();
+            if (pausedForNextDay)
+                return;
+        }
+
         if (ingredientsPopupCanvas != null && ingredientsPopupCanvas.activeSelf && Input.GetKeyDown(KeyCode.X))
             ingredientsPopupCanvas.SetActive(false);
 
-        if (state == OrderState.WalkingToCounter && HasReachedDestination())
+        if (state == OrderState.WalkingToCounter && !usingDirectWalkFallback &&
+            orderPoint != null && agent != null && agent.enabled && agent.isOnNavMesh &&
+            !agent.pathPending && agent.pathStatus == NavMeshPathStatus.PathInvalid)
+            BeginDirectWalkFallback(orderPoint.position);
+
+        if (state == OrderState.WalkingToCounter && !usingDirectWalkFallback && HasReachedDestination())
             ArriveAtCounter();
 
         if (state == OrderState.Preparing)
@@ -265,12 +306,43 @@ public class CustomerAI : MonoBehaviour
         }
 
         string deliveredFood = playerInteraction.ConsumeFood();
+        bool containsBurntMeat = playerInteraction.LastDeliveredFoodContainsBurntMeat;
+        if (NormalizeOrderKey(requestedFood) == "burgercoffee")
+        {
+            if (containsBurntMeat)
+            {
+                FinishOrder(false, playerInteraction, true);
+                return;
+            }
+
+            string deliveredKey = NormalizeOrderKey(deliveredFood);
+            if (deliveredKey == "coffee")
+                dayThreeCoffeeDelivered = true;
+            else if (deliveredKey == "burger" || deliveredKey == "fullburger")
+                dayThreeBurgerDelivered = true;
+            else
+            {
+                FinishOrder(false, playerInteraction);
+                return;
+            }
+
+            if (dayThreeBurgerDelivered && dayThreeCoffeeDelivered)
+            {
+                FinishOrder(true, playerInteraction);
+                return;
+            }
+
+            // Keep this customer's recipe active until the other part of the combo is delivered.
+            playerInteraction.AcceptOrder(this);
+            remainingWaitTime = Mathf.Max(remainingWaitTime, orderWaitTime * 0.5f);
+            UpdateTimerUI();
+            return;
+        }
+
         bool isCorrectFood = string.Equals(
             NormalizeFoodName(deliveredFood),
             NormalizeFoodName(requestedFood),
             System.StringComparison.OrdinalIgnoreCase);
-        bool containsBurntMeat = playerInteraction.LastDeliveredFoodContainsBurntMeat;
-
         FinishOrder(isCorrectFood && !containsBurntMeat, playerInteraction, containsBurntMeat);
     }
 
@@ -292,7 +364,15 @@ public class CustomerAI : MonoBehaviour
     private void ShowOrderDisplay()
     {
         if (orderText != null)
-            orderText.gameObject.SetActive(false);
+        {
+            bool isBurgerCoffeeOrder = NormalizeOrderKey(requestedFood) == "burgercoffee";
+            orderText.gameObject.SetActive(isBurgerCoffeeOrder);
+            if (isBurgerCoffeeOrder)
+            {
+                orderText.text = "BURGER + C\u00C0 PH\u00CA";
+                orderText.alignment = TextAlignmentOptions.Center;
+            }
+        }
 
         if (foodImageDisplay != null)
         {
@@ -344,6 +424,8 @@ public class CustomerAI : MonoBehaviour
         Sprite orderImage;
         switch (NormalizeOrderKey(requestedFood))
         {
+            case "burgercoffee": orderImage = fullBurgerImage; break;
+            case "coffee": orderImage = coffeeImage; break;
             case "beefburger": orderImage = beefBurgerImage; break;
             case "cheeseburger": orderImage = cheeseBurgerImage; break;
             case "burgerlettucetomato": orderImage = beefLettuceTomatoImage; break;
@@ -360,12 +442,18 @@ public class CustomerAI : MonoBehaviour
         if (TutorialManager.IsTutorialActive)
             isTutorialCustomer = true;
 
+        if (!success && animator != null)
+            animator.SetTrigger("IsAngry");
+
         state = OrderState.Leaving;
         leavingWaitTimer = 0f;
         if (success)
         {
+            int reward = GetRewardForCurrentOrder();
             if (playerInteraction != null)
-                playerInteraction.AddMoney(rewardMoney);
+                playerInteraction.AddMoney(reward);
+            if (TimeController.Instance != null)
+                TimeController.Instance.RegisterEarnings(reward);
             TutorialManager.NotifyFoodDelivered();
         }
 
@@ -388,6 +476,19 @@ public class CustomerAI : MonoBehaviour
         // next customer still arrives instead of leaving a delayed Destroy queued.
     }
 
+    private int GetRewardForCurrentOrder()
+    {
+        switch (NormalizeOrderKey(requestedFood))
+        {
+            case "burgercoffee": return 35;
+            case "beefburger": return 10;
+            case "cheeseburger": return 15;
+            case "burgerlettucetomato": return 18;
+            case "burger": return 25;
+            default: return Mathf.Max(0, rewardMoney);
+        }
+    }
+
     public void PauseForNextDay()
     {
         pausedForNextDay = true;
@@ -399,26 +500,73 @@ public class CustomerAI : MonoBehaviour
         }
     }
 
+    public void DismissReviewPopup()
+    {
+        if (reviewPopup == null)
+            return;
+        Destroy(reviewPopup);
+        reviewPopup = null;
+    }
+
     public void PrepareAsNextGuest(int guestIndex)
     {
         string[] names = { "Linh", "An", "Minh", "Mai", "Nam", "Vy" };
-        string[] orders = { "BeefBurger", "CheeseBurger", "BurgerLettuceTomato", "Burger" };
         customerDisplayName = names[Mathf.Abs(guestIndex) % names.Length];
-        requestedFood = orders[Mathf.Abs(guestIndex) % orders.Length];
+        int day = TimeController.Instance != null ? TimeController.Instance.NightNumber : 1;
+        if (day == 2)
+        {
+            if (cachedDayTwoOrders == null || cachedDayTwoOrderNight != day)
+                BuildDayTwoOrders(day);
+            requestedFood = cachedDayTwoOrders[Mathf.Abs(guestIndex) % cachedDayTwoOrders.Length];
+        }
+        else if (day == 3)
+        {
+            requestedFood = "BurgerCoffee";
+            orderWaitTime = Mathf.Max(dayThreeComboWaitTime, 30f);
+        }
+        else
+        {
+            string[] orders = { "BeefBurger", "CheeseBurger", "BurgerLettuceTomato", "Burger" };
+            requestedFood = orders[Mathf.Abs(guestIndex) % orders.Length];
+        }
+        if (day != 3 && normalOrderWaitTime > 0f)
+            orderWaitTime = normalOrderWaitTime;
+        dayThreeBurgerDelivered = false;
+        dayThreeCoffeeDelivered = false;
         isTutorialCustomer = false;
         pausedForNextDay = false;
         state = OrderState.WalkingToCounter;
         remainingWaitTime = 0f;
+        usingDirectWalkFallback = false;
+        ResolveOrderPoint();
         if (orderPoint != null)
         {
             Vector3 requestedSpawn = orderPoint.position - orderPoint.forward * 1.5f;
-            if (NavMesh.SamplePosition(requestedSpawn, out NavMeshHit spawnHit, 3f, NavMesh.AllAreas))
+            if (NavMesh.SamplePosition(requestedSpawn, out NavMeshHit spawnHit, 10f, NavMesh.AllAreas))
                 requestedSpawn = spawnHit.position;
             transform.position = requestedSpawn;
             spawnPosition = requestedSpawn;
         }
         if (orderCanvasObject != null)
             orderCanvasObject.SetActive(false);
+    }
+
+    private static void BuildDayTwoOrders(int day)
+    {
+        string[] burgerOrders = { "BeefBurger", "CheeseBurger", "BurgerLettuceTomato", "Burger" };
+        cachedDayTwoOrders = new string[4];
+        cachedDayTwoOrders[0] = "Coffee";
+        for (int i = 1; i < cachedDayTwoOrders.Length; i++)
+            cachedDayTwoOrders[i] = burgerOrders[Random.Range(0, burgerOrders.Length)];
+
+        for (int i = cachedDayTwoOrders.Length - 1; i > 0; i--)
+        {
+            int swapIndex = Random.Range(0, i + 1);
+            string temp = cachedDayTwoOrders[i];
+            cachedDayTwoOrders[i] = cachedDayTwoOrders[swapIndex];
+            cachedDayTwoOrders[swapIndex] = temp;
+        }
+        cachedDayTwoOrderNight = day;
     }
 
     public void StartNextGuest(int guestIndex)
@@ -440,13 +588,15 @@ public class CustomerAI : MonoBehaviour
 
         if (agent == null)
             agent = GetComponent<NavMeshAgent>();
+        if (agent == null)
+            agent = gameObject.AddComponent<NavMeshAgent>();
         if (agent != null && keepAgentFacingForward)
             agent.updateRotation = false;
         if (agent != null && agent.enabled)
         {
             if (!agent.isOnNavMesh)
             {
-                if (NavMesh.SamplePosition(spawnPosition, out NavMeshHit hit, 3f, NavMesh.AllAreas))
+                if (NavMesh.SamplePosition(spawnPosition, out NavMeshHit hit, 10f, NavMesh.AllAreas))
                     agent.Warp(hit.position);
                 else
                     transform.position = spawnPosition;
@@ -460,7 +610,11 @@ public class CustomerAI : MonoBehaviour
             {
                 agent.SetDestination(orderPoint.position);
                 StartWalking();
+                if (!agent.pathPending && agent.pathStatus == NavMeshPathStatus.PathInvalid)
+                    BeginDirectWalkFallback(orderPoint.position);
             }
+            else if (orderPoint != null)
+                BeginDirectWalkFallback(orderPoint.position);
             else
             {
                 ArriveAtCounter();
@@ -469,6 +623,54 @@ public class CustomerAI : MonoBehaviour
         else
         {
             transform.position = spawnPosition;
+            if (orderPoint != null)
+                BeginDirectWalkFallback(orderPoint.position);
+            else
+                ArriveAtCounter();
+        }
+    }
+
+    private void ResolveOrderPoint()
+    {
+        if (orderPoint == null)
+        {
+            GameObject orderPointObject = GameObject.Find("OrderPoint");
+            if (orderPointObject != null)
+                orderPoint = orderPointObject.transform;
+        }
+    }
+
+    private void BeginDirectWalkFallback(Vector3 destination)
+    {
+        if (agent != null && agent.enabled)
+        {
+            if (agent.isOnNavMesh)
+            {
+                agent.ResetPath();
+                agent.isStopped = true;
+            }
+            agent.enabled = false;
+        }
+
+        directWalkTarget = destination;
+        directWalkTarget.y = transform.position.y;
+        usingDirectWalkFallback = true;
+        state = OrderState.WalkingToCounter;
+        StartWalking();
+        Debug.Log("Customer walking to order point without NavMesh: " + name, this);
+    }
+
+    private Vector3 directWalkTarget;
+
+    private void UpdateDirectWalkFallback()
+    {
+        Vector3 current = transform.position;
+        Vector3 target = directWalkTarget;
+        target.y = current.y;
+        transform.position = Vector3.MoveTowards(current, target, directWalkSpeed * Time.deltaTime);
+        if ((transform.position - target).sqrMagnitude <= 0.04f)
+        {
+            usingDirectWalkFallback = false;
             ArriveAtCounter();
         }
     }
@@ -491,7 +693,7 @@ public class CustomerAI : MonoBehaviour
             : failedReviews[Random.Range(0, failedReviews.Length)];
         if (orderText != null)
         {
-            orderText.text = new string('★', stars) + new string('☆', 5 - stars) + "\n" + review;
+            orderText.text = review;
             orderText.gameObject.SetActive(true);
         }
 
@@ -525,14 +727,43 @@ public class CustomerAI : MonoBehaviour
         panelRect.sizeDelta = new Vector2(760f, 145f);
         panel.GetComponent<Image>().color = new Color(0.18f, 0.13f, 0.09f, 0.94f);
 
+        GameObject starsRow = new GameObject("ReviewStars", typeof(RectTransform));
+        starsRow.transform.SetParent(panel.transform, false);
+        RectTransform starsRowRect = starsRow.GetComponent<RectTransform>();
+        starsRowRect.anchorMin = new Vector2(0.5f, 1f);
+        starsRowRect.anchorMax = new Vector2(0.5f, 1f);
+        starsRowRect.pivot = new Vector2(0.5f, 1f);
+        starsRowRect.anchoredPosition = new Vector2(0f, -12f);
+        starsRowRect.sizeDelta = new Vector2(260f, 44f);
+
+        for (int i = 0; i < 5; i++)
+        {
+            GameObject starObject = new GameObject("Star_" + (i + 1), typeof(RectTransform),
+                typeof(CanvasRenderer), typeof(Image));
+            starObject.transform.SetParent(starsRow.transform, false);
+            RectTransform starRect = starObject.GetComponent<RectTransform>();
+            starRect.anchorMin = new Vector2(0.5f, 0.5f);
+            starRect.anchorMax = new Vector2(0.5f, 0.5f);
+            starRect.pivot = new Vector2(0.5f, 0.5f);
+            starRect.anchoredPosition = new Vector2((i - 2) * 48f, 0f);
+            starRect.sizeDelta = new Vector2(38f, 38f);
+
+            Image starImage = starObject.GetComponent<Image>();
+            starImage.sprite = GetReviewStarSprite();
+            starImage.color = i < stars
+                ? new Color(1f, 0.72f, 0.12f, 1f)
+                : new Color(0.42f, 0.36f, 0.28f, 1f);
+            starImage.raycastTarget = false;
+        }
+
         GameObject label = new GameObject("ReviewText", typeof(RectTransform),
             typeof(CanvasRenderer), typeof(TextMeshProUGUI));
         label.transform.SetParent(panel.transform, false);
         RectTransform labelRect = label.GetComponent<RectTransform>();
         labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(20f, 12f);
-        labelRect.offsetMax = new Vector2(-20f, -12f);
+        labelRect.anchorMax = new Vector2(1f, 0.72f);
+        labelRect.offsetMin = new Vector2(20f, 4f);
+        labelRect.offsetMax = new Vector2(-20f, 0f);
 
         TextMeshProUGUI text = label.GetComponent<TextMeshProUGUI>();
         text.font = TMP_Settings.defaultFontAsset;
@@ -540,9 +771,49 @@ public class CustomerAI : MonoBehaviour
         text.alignment = TextAlignmentOptions.Center;
         text.color = new Color(1f, 0.94f, 0.78f);
         text.raycastTarget = false;
-        text.text = new string('★', stars) + new string('☆', 5 - stars) + "\n" + review;
+        text.text = review;
 
         Destroy(reviewPopup, 4.5f);
+    }
+
+    private static Sprite GetReviewStarSprite()
+    {
+        if (reviewStarSprite != null)
+            return reviewStarSprite;
+
+        const int textureSize = 64;
+        const float center = 31.5f;
+        Vector2[] points = new Vector2[10];
+        for (int i = 0; i < points.Length; i++)
+        {
+            float angle = Mathf.Deg2Rad * (-90f + i * 36f);
+            float radius = i % 2 == 0 ? 29f : 13f;
+            points[i] = new Vector2(center + Mathf.Cos(angle) * radius,
+                center + Mathf.Sin(angle) * radius);
+        }
+
+        Texture2D texture = new Texture2D(textureSize, textureSize, TextureFormat.RGBA32, false);
+        texture.name = "CustomerReviewStarTexture";
+        texture.filterMode = FilterMode.Bilinear;
+        for (int y = 0; y < textureSize; y++)
+        for (int x = 0; x < textureSize; x++)
+        {
+            bool inside = false;
+            for (int i = 0, j = points.Length - 1; i < points.Length; j = i++)
+            {
+                bool crosses = (points[i].y > y) != (points[j].y > y) &&
+                    x < (points[j].x - points[i].x) * (y - points[i].y) /
+                    (points[j].y - points[i].y) + points[i].x;
+                if (crosses)
+                    inside = !inside;
+            }
+            texture.SetPixel(x, y, inside ? Color.white : Color.clear);
+        }
+        texture.Apply(false, true);
+        reviewStarSprite = Sprite.Create(texture, new Rect(0f, 0f, textureSize, textureSize),
+            new Vector2(0.5f, 0.5f), 64f);
+        reviewStarSprite.name = "CustomerReviewStar";
+        return reviewStarSprite;
     }
 
     private bool HasReachedDestination()

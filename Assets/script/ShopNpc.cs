@@ -7,6 +7,8 @@ using System;
 [RequireComponent(typeof(Collider))]
 public class ShopNpc : MonoBehaviour
 {
+    private const string FarmShopTutorialPendingKey = "FarmShopTutorialPending";
+    private const string FarmShopTutorialStageKey = "FarmShopTutorialStage";
     private const float MinimumClickDistance = 12f;
     private const float MaximumRayDistance = 100f;
     private static int lastHandledClickFrame = -1;
@@ -18,6 +20,8 @@ public class ShopNpc : MonoBehaviour
     [SerializeField] private TMP_Text promptText;
     [SerializeField] private string promptMessage = "Bấm để mở shop";
     [SerializeField] private float promptHeight = 2.2f;
+    private int farmTutorialStage;
+    private float purchaseCompleteUntil;
 
     private Camera ClickCamera => playerCamera != null ? playerCamera : Camera.main;
 
@@ -25,6 +29,64 @@ public class ShopNpc : MonoBehaviour
     {
         EnsurePrompt();
         SetPromptVisible(false);
+        if (PlayerPrefs.GetInt(FarmShopTutorialPendingKey, 0) == 1)
+            farmTutorialStage = Mathf.Max(1, PlayerPrefs.GetInt(FarmShopTutorialStageKey, 1));
+    }
+
+    public static void NotifyFarmShopOpened()
+    {
+        if (PlayerPrefs.GetInt(FarmShopTutorialPendingKey, 0) != 1)
+            return;
+        PlayerPrefs.SetInt(FarmShopTutorialStageKey, 2);
+        PlayerPrefs.Save();
+        ShopNpc shopNpc = FindObjectOfType<ShopNpc>();
+        if (shopNpc != null)
+            shopNpc.farmTutorialStage = 2;
+    }
+
+    public static void NotifyFarmShopPurchaseCompleted()
+    {
+        if (PlayerPrefs.GetInt(FarmShopTutorialPendingKey, 0) != 1 ||
+            PlayerPrefs.GetInt(FarmShopTutorialStageKey, 1) < 2)
+            return;
+        PlayerPrefs.DeleteKey(FarmShopTutorialPendingKey);
+        PlayerPrefs.DeleteKey(FarmShopTutorialStageKey);
+        PlayerPrefs.Save();
+        ShopNpc shopNpc = FindObjectOfType<ShopNpc>();
+        if (shopNpc != null)
+        {
+            shopNpc.farmTutorialStage = 0;
+            shopNpc.purchaseCompleteUntil = Time.unscaledTime + 4f;
+        }
+    }
+
+    private void OnGUI()
+    {
+        string instruction = null;
+        if (PlayerPrefs.GetInt(FarmShopTutorialPendingKey, 0) == 1)
+        {
+            instruction = farmTutorialStage >= 2
+                ? "Mua ít nhất một nguyên liệu cho cửa hàng nhé."
+                : "Ngày 2: Hãy bấm vào người bán để mua thêm nguyên liệu cho tiệm.";
+        }
+        else if (Time.unscaledTime < purchaseCompleteUntil)
+        {
+            instruction = "Đã mua nguyên liệu! Hãy quay lại tiệm Burger nhé.";
+        }
+
+        if (string.IsNullOrEmpty(instruction))
+            return;
+
+        Rect panel = new Rect(Screen.width * 0.5f - 250f, 24f, 500f, 64f);
+        GUI.Box(panel, GUIContent.none);
+        GUIStyle style = new GUIStyle(GUI.skin.label)
+        {
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 18,
+            wordWrap = true
+        };
+        style.normal.textColor = Color.white;
+        GUI.Label(panel, instruction, style);
     }
 
     private void Update()
@@ -62,6 +124,7 @@ public class ShopNpc : MonoBehaviour
 
         lastHandledClickFrame = Time.frameCount;
         ui.Open();
+        NotifyFarmShopOpened();
         return true;
     }
 

@@ -2,7 +2,7 @@
 
 public class CookingStation : MonoBehaviour
 {
-    public enum StationType { Fridge, BunCrate, AssemblyTable, CuttingBoard, Pan, TrashBin }
+    public enum StationType { Fridge, BunCrate, AssemblyTable, CuttingBoard, Pan, TrashBin, CoffeeMachine }
     [SerializeField] private StationType stationType;
     public StationType Type => stationType;
 

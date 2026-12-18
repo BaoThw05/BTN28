@@ -97,6 +97,7 @@ public class ShopUI : MonoBehaviour
         if (shopPanel != null) shopPanel.SetActive(true);
         if (optionExitButton != null) optionExitButton.SetActive(false);
         CursorUIState.RequestFreeCursor(this);
+        ShopNpc.NotifyFarmShopOpened();
         UpdateHudMoney();
     }
 
