@@ -46,7 +46,7 @@ public class FridgeInteraction : MonoBehaviour
 
     private void Update()
     {
-        if (!initialized)
+        if (SoundSettings.BlocksInput || !initialized)
             return;
 
         AnimateDoors();

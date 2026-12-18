@@ -15,12 +15,14 @@ public class TimeController : MonoBehaviour
 
     [Header("Thời gian trong game")]
     [SerializeField, Min(1f)] private float dayDurationSeconds = 600f;
+    [SerializeField, Min(0)] private int minimumDailyEarnings = 40;
     [SerializeField, Range(0f, 24f)] private float startHour = 6f;
     [SerializeField] private TMP_Text timeText;
     [SerializeField] private TMP_Text nightText;
     [SerializeField] private DaySummaryScreen daySummaryScreen;
     [SerializeField] private Sprite cameraHudSprite;
     [SerializeField, Min(1)] private int thirdNightEventNumber = 3;
+    [SerializeField] private GameObject farmerPrefab;
     [SerializeField] private UnityEvent onNightEnded;
     [SerializeField] private UnityEvent onThirdNightEnded;
 
@@ -56,7 +58,10 @@ public class TimeController : MonoBehaviour
     public float SunRotationAngle { get; private set; }
     public int NightNumber { get; private set; } = 1;
     public int ServedToday { get; private set; }
-    public int CustomerQuotaToday => GetCustomerQuotaForDay(NightNumber);
+    private const float ClosingHour = 22f;
+    private const float LastGuestHour = 21.5f;
+    private bool counterClosed;
+    private float ShiftSeconds => Mathf.Max(0f, ClosingHour - activeStartHour) * dayDurationSeconds / 24f;
     public int ThirdNightEventNumber => thirdNightEventNumber;
 
     private const string NightPlayerPrefsKey = "BurgerNightNumber";
@@ -70,11 +75,11 @@ public class TimeController : MonoBehaviour
     private float storyLightingHourOverride;
     private float previousTimeScale = 1f;
     private bool nightEndPending;
+    private bool farmerWarningPlaying;
     private bool suppressNightEndScreen;
     private bool suppressNextNightAdvance;
     private CustomerAI customerWaitingForNextDay;
     private readonly List<CustomerAI> inactiveSceneCustomers = new List<CustomerAI>();
-    private int nextInactiveCustomerIndex;
     private DayTransitionScreen dayTransitionScreen;
     private PlayerOrderInteraction playerOrderInteraction;
     private int earnedMoneyToday;
@@ -83,13 +88,11 @@ public class TimeController : MonoBehaviour
     private bool showDayTestButton;
 #endif
 
-    public static int GetCustomerQuotaForDay(int day)
+    private void UpdateShiftClock()
     {
-        if (day <= 1)
-            return 3;
-        if (day == 2)
-            return 4;
-        return 5;
+        CurrentHour = elapsedNightSeconds >= ShiftSeconds
+            ? ClosingHour
+            : activeStartHour + elapsedNightSeconds * 24f / dayDurationSeconds;
     }
 
     public static void ResetSessionProgress()
@@ -124,13 +127,13 @@ public class TimeController : MonoBehaviour
             ServedToday++;
             PlayerPrefs.SetInt(ServedTodayPlayerPrefsKey, ServedToday);
             PlayerPrefs.Save();
-            if (ServedToday >= CustomerQuotaToday)
-            {
-                customerWaitingForNextDay = customer;
-                customer.PauseForNextDay();
-                EndNight();
-                return true;
-            }
+        }
+
+        if (counterClosed)
+        {
+            customer.PauseForNextDay();
+            customer.gameObject.SetActive(false);
+            return true;
         }
 
         if (!ActivateNextSceneCustomer(customer, ServedToday))
@@ -151,12 +154,19 @@ public class TimeController : MonoBehaviour
 
     private bool ActivateNextSceneCustomer(CustomerAI currentCustomer, int guestIndex)
     {
-        while (nextInactiveCustomerIndex < inactiveSceneCustomers.Count)
+        while (inactiveSceneCustomers.Count > 0)
         {
-            CustomerAI nextCustomer = inactiveSceneCustomers[nextInactiveCustomerIndex++];
-            if (nextCustomer == null || nextCustomer == currentCustomer)
+            int index = UnityEngine.Random.Range(0, inactiveSceneCustomers.Count);
+            CustomerAI nextCustomer = inactiveSceneCustomers[index];
+            if (nextCustomer == null || nextCustomer == currentCustomer ||
+                (nextCustomer.transform.parent != null && !nextCustomer.transform.parent.gameObject.activeInHierarchy))
+            {
+                inactiveSceneCustomers.RemoveAt(index);
                 continue;
+            }
 
+            // Return the departing guest to the pool for a later visit.
+            inactiveSceneCustomers[index] = currentCustomer;
             currentCustomer.PauseForNextDay();
             currentCustomer.gameObject.SetActive(false);
             nextCustomer.PrepareAsNextGuest(guestIndex);
@@ -202,8 +212,7 @@ public class TimeController : MonoBehaviour
             sessionInitialized = true;
         }
         activeStartHour = Mathf.Repeat(PlayerPrefs.GetFloat(NightStartHourPlayerPrefsKey, startHour), 24f);
-        float resumedProgress = elapsedNightSeconds / Mathf.Max(1f, dayDurationSeconds);
-        CurrentHour = Mathf.Repeat(activeStartHour + resumedProgress * 24f, 24f);
+        UpdateShiftClock();
         if (hasStoryLightingHourOverride)
         {
             activeStartHour = storyLightingHourOverride;
@@ -271,14 +280,13 @@ public class TimeController : MonoBehaviour
         UpdateDayNight();
         UpdateSkybox();
         StoryProgressionController.EnsureFor(this);
-        if (elapsedNightSeconds >= dayDurationSeconds)
-            EndNight();
+        if (SceneManager.GetActiveScene().name == "Kitchen")
+            CheckClosingTime();
     }
 
     private void CacheInactiveSceneCustomers()
     {
         inactiveSceneCustomers.Clear();
-        nextInactiveCustomerIndex = 0;
         // Enumerate the hierarchy of this loaded scene directly. Searching
         // Resources can return prefab assets and skip instantiated customers
         // in some Editor play-mode reload states.
@@ -389,20 +397,32 @@ public class TimeController : MonoBehaviour
 #endif
 
         bool isRestaurantScene = SceneManager.GetActiveScene().name == "Kitchen";
-        if (isRestaurantScene && !nightEndPending && !TutorialManager.IsTutorialActive && dayDurationSeconds > 0f)
+        if (isRestaurantScene && !nightEndPending && !DayTransitionScreen.IsTransitioning &&
+            !TutorialManager.IsTutorialActive && dayDurationSeconds > 0f)
         {
             elapsedNightSeconds += Time.deltaTime;
             PlayerPrefs.SetFloat(NightElapsedPlayerPrefsKey, elapsedNightSeconds);
-            float progress = Mathf.Clamp01(elapsedNightSeconds / dayDurationSeconds);
-            CurrentHour = Mathf.Repeat(activeStartHour + progress * 24f, 24f);
-            if (elapsedNightSeconds >= dayDurationSeconds)
-                EndNight();
+            UpdateShiftClock();
+            CheckClosingTime();
         }
 
         UpdateClockText();
         UpdateNightText();
         UpdateDayNight();
         UpdateSkybox();
+    }
+
+    private void CheckClosingTime()
+    {
+        if (!counterClosed && NightNumber == thirdNightEventNumber && CurrentHour >= LastGuestHour)
+        {
+            counterClosed = true;
+            foreach (CustomerAI customer in FindObjectsByType<CustomerAI>(FindObjectsSortMode.None))
+                customer.LeaveForClosing();
+        }
+
+        if (elapsedNightSeconds >= ShiftSeconds)
+            EndNight();
     }
 
     private void EndNight()
@@ -413,11 +433,31 @@ public class TimeController : MonoBehaviour
         foreach (CustomerAI customer in FindObjectsOfType<CustomerAI>(true))
             customer.DismissReviewPopup();
 
+        customerWaitingForNextDay = FindObjectOfType<CustomerAI>();
+        if (customerWaitingForNextDay != null)
+            customerWaitingForNextDay.PauseForNextDay();
+
         nightEndPending = true;
         SetBackgroundMusicPlaying(false);
-        previousTimeScale = Time.timeScale;
+        previousTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
         CursorUIState.RequestFreeCursor(this);
         Time.timeScale = 0f;
+        if (NightNumber == thirdNightEventNumber)
+        {
+            // Also clear guests when testing with F8 or skipping past 21:30.
+            foreach (CustomerAI customer in FindObjectsByType<CustomerAI>(FindObjectsSortMode.None))
+                customer.gameObject.SetActive(false);
+            farmerWarningPlaying = true;
+            TutorialManager.PlayFarmerWarning(farmerPrefab, CompleteNightEnding);
+            return;
+        }
+
+        CompleteNightEnding();
+    }
+
+    private void CompleteNightEnding()
+    {
+        farmerWarningPlaying = false;
         onNightEnded?.Invoke();
         if (NightNumber == thirdNightEventNumber)
             onThirdNightEnded?.Invoke();
@@ -425,7 +465,8 @@ public class TimeController : MonoBehaviour
         if (daySummaryScreen != null)
         {
             int totalMoney = PlayerEconomy.Instance != null ? PlayerEconomy.Instance.Money : 0;
-            daySummaryScreen.ShowSummary(NightNumber, ServedToday, earnedMoneyToday, totalMoney, BeginNextNight);
+            daySummaryScreen.ShowSummary(NightNumber, ServedToday, earnedMoneyToday, totalMoney,
+                minimumDailyEarnings, BeginNextNight);
         }
     }
 
@@ -501,6 +542,7 @@ public class TimeController : MonoBehaviour
         }
 
         NightNumber++;
+        counterClosed = false;
         PlayerPrefs.SetInt(NightPlayerPrefsKey, NightNumber);
         PlayerPrefs.Save();
         elapsedNightSeconds = 0f;
@@ -521,24 +563,26 @@ public class TimeController : MonoBehaviour
         UpdateNightText();
         UpdateDayNight();
         UpdateSkybox();
-        if (customerWaitingForNextDay != null)
-        {
-            CustomerAI nextCustomer = customerWaitingForNextDay;
-            customerWaitingForNextDay = null;
-            if (dayTransitionScreen != null)
-                dayTransitionScreen.ShowDay(NightNumber, () =>
-                {
-                    SetBackgroundMusicPlaying(true);
-                    StartCustomersForNewNight(nextCustomer);
-                });
-            else
-            {
-                SetBackgroundMusicPlaying(true);
-                StartCustomersForNewNight(nextCustomer);
-            }
-        }
+        if (dayTransitionScreen != null)
+            dayTransitionScreen.ShowDay(NightNumber, FinishDayTransition);
         else
-            SetBackgroundMusicPlaying(true);
+            FinishDayTransition();
+    }
+
+    private void FinishDayTransition()
+    {
+        if (NightNumber == 3 && !FridgeUI.IsOpen && !SoundSettings.BlocksInput)
+            TutorialManager.ReleaseCompletedTutorialControls();
+        SetBackgroundMusicPlaying(true);
+        CustomerAI nextCustomer = customerWaitingForNextDay;
+        customerWaitingForNextDay = null;
+        if (nextCustomer == null || !nextCustomer.isActiveAndEnabled)
+        {
+            CacheInactiveSceneCustomers();
+            nextCustomer = FindFirstObjectByType<CustomerAI>();
+        }
+        Debug.Log($"Kitchen day {NightNumber} ready. Time scale: {Time.timeScale}, UI open: {CursorUIState.IsUIOpen}, customer: {nextCustomer}", this);
+        StartCustomersForNewNight(nextCustomer);
     }
 
     private void SetBackgroundMusicPlaying(bool shouldPlay)
@@ -582,7 +626,7 @@ public class TimeController : MonoBehaviour
         }
 #endif
 
-        if (!nightEndPending || suppressNightEndScreen)
+        if (!nightEndPending || farmerWarningPlaying || suppressNightEndScreen)
             return;
 
         if (daySummaryScreen != null && daySummaryScreen.gameObject.activeSelf)

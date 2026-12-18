@@ -7,9 +7,9 @@ public class PlayerMovement : MonoBehaviour
     public CharacterController controller;
     public Transform cameraTransform;
 
-    public float speed = 12f;
+    public float speed = 8f;
     public float gravity = -9.81f * 2;
-    public float jumpHeight = 3f;
+    public float jumpHeight = 0.6f;
 
     public Transform groundCheck;
     public float groundDistance = 0.4f;
@@ -22,6 +22,7 @@ public class PlayerMovement : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (SoundSettings.BlocksInput) return;
         //checking if we hit the ground to reset our falling velocity, otherwise we will fall faster the next time
         isGrounded = Physics.CheckSphere(groundCheck.position, groundDistance, groundMask);
 
@@ -46,12 +47,12 @@ public class PlayerMovement : MonoBehaviour
         cameraForward.Normalize();
         cameraRight.Normalize();
 
-        Vector3 move = cameraRight * x + cameraForward * z;
+        Vector3 move = Vector3.ClampMagnitude(cameraRight * x + cameraForward * z, 1f);
 
         controller.Move(move * speed * Time.deltaTime);
 
         //check if the player is on the ground so he can jump
-        if (Input.GetButtonDown("Jump") && isGrounded)
+        if (Input.GetButtonDown("Jump") && isGrounded && velocity.y <= 0f)
         {
             //the equation for jumping
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);

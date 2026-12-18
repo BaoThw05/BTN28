@@ -45,6 +45,9 @@ public class TutorialManager : MonoBehaviour
     private System.Action coffeeTutorialCompleted;
     private System.Action farmerWarningCompleted;
     private GameObject farmerWarningInstance;
+    private float farmerFootOffset;
+    private float farmerFaceOffset;
+    private int farmerGroundMask;
     private Coroutine farmerApproachRoutine;
     private Transform farmerLookTarget;
     private bool farmerWarningSecondLine;
@@ -169,14 +172,15 @@ public class TutorialManager : MonoBehaviour
             Vector3 arrivalPosition = orderPoint != null
                 ? orderPoint.position
                 : playerPosition + fallbackForward * 2.8f;
-            if (orderPoint != null && playerCamera != null)
+            Transform window = FindNamedObject("wall_orderwindow")?.transform;
+            if (window != null && orderPoint != null)
             {
-                Vector3 sideOffset = playerCamera.transform.right;
-                sideOffset.y = 0f;
-                if (sideOffset.sqrMagnitude > 0.001f)
-                    arrivalPosition += sideOffset.normalized * 1.6f;
+                // Center on the serving window while keeping the guest's distance from the counter.
+                Vector3 across = Vector3.ProjectOnPlane(window.right, Vector3.up).normalized;
+                arrivalPosition += across * Vector3.Dot(window.position - arrivalPosition, across);
             }
-            arrivalPosition.y = playerPosition.y;
+            if (orderPoint == null)
+                arrivalPosition.y = playerPosition.y;
             Vector3 towardPlayer = playerPosition - arrivalPosition;
             towardPlayer.y = 0f;
             if (towardPlayer.sqrMagnitude < 0.001f)
@@ -185,8 +189,20 @@ public class TutorialManager : MonoBehaviour
             Vector3 spawnPosition = arrivalPosition - towardPlayer * 3.4f;
             Quaternion facingPlayer = Quaternion.LookRotation(towardPlayer, Vector3.up) *
                                       Quaternion.Euler(0f, FarmerModelYawOffset, 0f);
-            farmerWarningInstance = Instantiate(farmerPrefab, spawnPosition, facingPlayer);
-            farmerWarningInstance.transform.localScale = Vector3.one;
+            // A stale FBX prefab reference can resolve to the asset instead of its root GameObject.
+            try
+            {
+                farmerWarningInstance = Instantiate(farmerPrefab, spawnPosition, facingPlayer);
+            }
+            catch (System.InvalidCastException)
+            {
+                Debug.LogWarning("Invalid farmer model reference. Continuing the warning as dialogue only.", this);
+                farmerWarningInstance = null;
+                ShowFarmerGreeting();
+                return;
+            }
+            MeasureFarmer(farmerWarningInstance.transform);
+            PlaceFarmerOnGround(spawnPosition);
             SetArrow(null);
             HideUI();
             farmerApproachRoutine = StartCoroutine(ApproachFarmer(arrivalPosition));
@@ -196,12 +212,61 @@ public class TutorialManager : MonoBehaviour
         ShowFarmerGreeting();
     }
 
+    private void MeasureFarmer(Transform model)
+    {
+        // Skinned renderer bounds may include every animation pose. Measure the current pose once.
+        float bottom = float.PositiveInfinity;
+        float top = float.NegativeInfinity;
+        Mesh pose = new Mesh();
+        foreach (Renderer part in model.GetComponentsInChildren<Renderer>())
+        {
+            if (!part.enabled) continue;
+            if (part is SkinnedMeshRenderer skin && skin.sharedMesh != null)
+            {
+                skin.BakeMesh(pose);
+                foreach (Vector3 vertex in pose.vertices)
+                {
+                    float y = skin.transform.TransformPoint(vertex).y;
+                    bottom = Mathf.Min(bottom, y);
+                    top = Mathf.Max(top, y);
+                }
+            }
+            else if (part is MeshRenderer)
+            {
+                bottom = Mathf.Min(bottom, part.bounds.min.y);
+                top = Mathf.Max(top, part.bounds.max.y);
+            }
+        }
+        Destroy(pose);
+
+        float height = top - bottom;
+        farmerFootOffset = 0f;
+        farmerFaceOffset = 1.6f;
+        if (height <= 0.001f) return;
+
+        const float standingHeight = 1.8f;
+        float scale = standingHeight / height;
+        model.localScale *= scale;
+        farmerFootOffset = (model.position.y - bottom) * scale;
+        farmerFaceOffset = standingHeight * 0.89f - farmerFootOffset;
+    }
+
+    private void PlaceFarmerOnGround(Vector3 position)
+    {
+        if (Physics.Raycast(position + Vector3.up * 3f, Vector3.down, out RaycastHit hit,
+                8f, farmerGroundMask, QueryTriggerInteraction.Ignore))
+            position.y = hit.point.y;
+        position.y += farmerFootOffset;
+        farmerWarningInstance.transform.position = position;
+    }
+
     private IEnumerator ApproachFarmer(Vector3 arrivalPosition)
     {
         if (farmerWarningInstance == null)
             yield break;
 
         Vector3 startPosition = farmerWarningInstance.transform.position;
+        startPosition.y = arrivalPosition.y;
         Quaternion startRotation = farmerWarningInstance.transform.rotation;
         float elapsed = 0f;
         const float walkDuration = 1.8f;
@@ -209,7 +274,7 @@ public class TutorialManager : MonoBehaviour
         {
             elapsed += Time.unscaledDeltaTime;
             float progress = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / walkDuration));
-            farmerWarningInstance.transform.position = Vector3.Lerp(startPosition, arrivalPosition, progress);
+            PlaceFarmerOnGround(Vector3.Lerp(startPosition, arrivalPosition, progress));
             Vector3 faceDirection = farmerLookTarget != null
                 ? farmerLookTarget.position - farmerWarningInstance.transform.position
                 : Vector3.zero;
@@ -224,7 +289,7 @@ public class TutorialManager : MonoBehaviour
 
         if (farmerWarningInstance != null)
         {
-            farmerWarningInstance.transform.position = arrivalPosition;
+            PlaceFarmerOnGround(arrivalPosition);
             ShowFarmerGreeting();
         }
         farmerApproachRoutine = null;
@@ -242,7 +307,7 @@ public class TutorialManager : MonoBehaviour
                 GameObject focusObject = new GameObject("FarmerFocusPoint");
                 faceFocus = focusObject.transform;
                 faceFocus.SetParent(farmerWarningInstance.transform, false);
-                faceFocus.localPosition = new Vector3(0f, 0.75f, 0f);
+                faceFocus.position = farmerWarningInstance.transform.position + Vector3.up * farmerFaceOffset;
             }
             StartFocus(faceFocus, introFov, false, true);
         }
@@ -345,6 +410,12 @@ public class TutorialManager : MonoBehaviour
 
     private void CompleteFarmTripBriefing()
     {
+        // Continue can be clicked before the camera finishes turning toward the door.
+        if (focusRoutine != null)
+        {
+            StopCoroutine(focusRoutine);
+            focusRoutine = null;
+        }
         PlayerPrefs.SetInt(CoffeeTutorialDoneKey, 1);
         PlayerPrefs.SetInt(FarmShopTutorialPendingKey, 1);
         PlayerPrefs.SetInt("FarmShopTutorialStage", 1);
@@ -364,6 +435,24 @@ public class TutorialManager : MonoBehaviour
         callback?.Invoke();
     }
 
+    public static void ReleaseCompletedTutorialControls()
+    {
+        if (instance == null || instance.tutorialActive || instance.dialogueOpen)
+            return;
+
+        CursorUIState.ReleaseFreeCursor(instance);
+        if (CursorUIState.IsUIOpen || FridgeUI.IsOpen || Time.timeScale <= 0f)
+            return;
+
+        if (instance.mouseMovement != null)
+        {
+            instance.mouseMovement.SyncLookAnglesToCamera();
+            instance.mouseMovement.enabled = true;
+        }
+        if (instance.playerMovement != null)
+            instance.playerMovement.enabled = true;
+    }
+
     public static void NotifyCoffeeBrewingStarted()
     {
         if (instance == null || !instance.coffeeTutorialActive || instance.step != Step.CoffeeMachine)
@@ -381,6 +470,7 @@ public class TutorialManager : MonoBehaviour
 
     private void Awake()
     {
+        farmerGroundMask = LayerMask.GetMask("Ground", "streets");
         if (instance != null && instance != this)
         {
             Destroy(this);

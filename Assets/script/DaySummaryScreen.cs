@@ -70,13 +70,11 @@ public class DaySummaryScreen : MonoBehaviour
         if (servedText != null)
             servedText.text = $"Số khách đã phục vụ: {servedCount}";
         if (dayEarningsText != null)
-            dayEarningsText.text = $"Tiền kiếm được: +{earnedToday}$ / yêu cầu: {minimumDailyEarnings}$";
+            dayEarningsText.text = $"Tiền kiếm được: +{earnedToday}$ / mục tiêu: {minimumDailyEarnings}$";
         if (totalMoneyText != null)
             totalMoneyText.text = $"Tổng tiền hiện có: {totalMoney}$";
         if (nextDayButtonText != null)
-            nextDayButtonText.text = earnedToday >= minimumDailyEarnings
-                ? $"SANG NGÀY {dayNumber + 1}"
-                : $"CHƠI LẠI NGÀY {dayNumber}";
+            nextDayButtonText.text = $"SANG NGÀY {dayNumber + 1}";
 
         gameObject.SetActive(true);
     }

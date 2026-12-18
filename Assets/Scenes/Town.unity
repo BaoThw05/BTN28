@@ -30025,6 +30025,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0ce318723eff679428fef0354910a3ea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameController
+  audioPaper: {fileID: 2800000, guid: 4700faa7703c71b49bb7bb0080b82ac4, type: 3}
+  audioButtons:
+  - {fileID: 1936679107}
   escObject: {fileID: 1742738790}
   hideOnStart: 1
 --- !u!4 &1543251272
@@ -33275,9 +33278,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
   controller: {fileID: 1731042003}
   cameraTransform: {fileID: 2050030025}
-  speed: 12
+  speed: 8
   gravity: -19.62
-  jumpHeight: 3
+  jumpHeight: 0.6
   groundCheck: {fileID: 672552148}
   groundDistance: 0.4
   groundMask:
