@@ -9,6 +9,12 @@ EditorBuildSettings:
     path: Assets/Scenes/Kitchen.unity
     guid: 99c9720ab356a0642a771bea13969a05
   - enabled: 1
+    path: Assets/Scenes/cutScreen.unity
+    guid: d64148d50f3b400478485235a8218d37
+  - enabled: 1
+    path: Assets/Scenes/Mguy.unity
+    guid: b569d92b26b76b24b859ac832d97058c
+  - enabled: 1
     path: Assets/Scenes/Town.unity
     guid: 98492024bb56c4c4bb25d1e2ab8b0218
   - enabled: 1
@@ -20,6 +26,12 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/gameOver.unity
     guid: 5ed0d427c5e2c0646af12cc47dc83bd5
+  - enabled: 1
+    path: Assets/Scenes/win2.unity
+    guid: 45b731b7a4a09cc4bb32769022c62d92
+  - enabled: 1
+    path: Assets/Scenes/win1_rick.unity
+    guid: c291edbbb5226b14e961899eb3c8a739
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0

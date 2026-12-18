@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
@@ -7,6 +8,7 @@ using UnityEngine.Events;
 public class TimeController : MonoBehaviour
 {
     public static TimeController Instance { get; private set; }
+    public event Action<int> NightEnded;
 
     [Header("Thời gian trong game")]
     [SerializeField, Min(1f)] private float dayDurationSeconds = 600f;
@@ -50,12 +52,16 @@ public class TimeController : MonoBehaviour
     public int NightNumber { get; private set; } = 1;
     public int ServedToday { get; private set; }
     public int CustomerQuotaToday => GetCustomerQuotaForDay(NightNumber);
+    public int ThirdNightEventNumber => thirdNightEventNumber;
 
     private const string NightPlayerPrefsKey = "BurgerNightNumber";
     private const string NightElapsedPlayerPrefsKey = "BurgerNightElapsedSeconds";
+    private const string NightStartHourPlayerPrefsKey = "BurgerNightStartHour";
     private float elapsedNightSeconds;
+    private float activeStartHour;
     private float previousTimeScale = 1f;
     private bool nightEndPending;
+    private bool suppressNightEndScreen;
     private CustomerAI customerWaitingForNextDay;
     private readonly List<CustomerAI> inactiveSceneCustomers = new List<CustomerAI>();
     private int nextInactiveCustomerIndex;
@@ -131,8 +137,9 @@ public class TimeController : MonoBehaviour
         NightNumber = Mathf.Max(1, PlayerPrefs.GetInt(NightPlayerPrefsKey, 1));
         elapsedNightSeconds = Mathf.Clamp(PlayerPrefs.GetFloat(NightElapsedPlayerPrefsKey, 0f),
             0f, Mathf.Max(1f, dayDurationSeconds));
+        activeStartHour = Mathf.Repeat(PlayerPrefs.GetFloat(NightStartHourPlayerPrefsKey, startHour), 24f);
         float resumedProgress = elapsedNightSeconds / Mathf.Max(1f, dayDurationSeconds);
-        CurrentHour = Mathf.Repeat(startHour + resumedProgress * 24f, 24f);
+        CurrentHour = Mathf.Repeat(activeStartHour + resumedProgress * 24f, 24f);
         FindReferences();
         ConnectDayNightController();
     }
@@ -166,6 +173,7 @@ public class TimeController : MonoBehaviour
         UpdateNightText();
         UpdateDayNight();
         UpdateSkybox();
+        StoryProgressionController.EnsureFor(this);
         if (elapsedNightSeconds >= dayDurationSeconds)
             EndNight();
     }
@@ -260,7 +268,7 @@ public class TimeController : MonoBehaviour
             elapsedNightSeconds += Time.deltaTime;
             PlayerPrefs.SetFloat(NightElapsedPlayerPrefsKey, elapsedNightSeconds);
             float progress = Mathf.Clamp01(elapsedNightSeconds / dayDurationSeconds);
-            CurrentHour = Mathf.Repeat(startHour + progress * 24f, 24f);
+            CurrentHour = Mathf.Repeat(activeStartHour + progress * 24f, 24f);
             if (elapsedNightSeconds >= dayDurationSeconds)
                 EndNight();
         }
@@ -283,9 +291,32 @@ public class TimeController : MonoBehaviour
         onNightEnded?.Invoke();
         if (NightNumber == thirdNightEventNumber)
             onThirdNightEnded?.Invoke();
+        NightEnded?.Invoke(NightNumber);
     }
 
     private void BeginNextNight()
+    {
+        BeginNextNight(startHour);
+    }
+
+    public bool BeginNextNightForStory(bool startAtSunrise)
+    {
+        if (!nightEndPending)
+        {
+            Debug.LogError("Cannot advance to the next day because the current day has not ended.", this);
+            return false;
+        }
+
+        BeginNextNight(startAtSunrise ? sunriseHour : startHour);
+        return true;
+    }
+
+    public void SuppressNightEndScreen()
+    {
+        suppressNightEndScreen = true;
+    }
+
+    private void BeginNextNight(float nextStartHour)
     {
         if (!nightEndPending)
             return;
@@ -297,8 +328,11 @@ public class TimeController : MonoBehaviour
         ServedToday = 0;
         PlayerPrefs.SetFloat(NightElapsedPlayerPrefsKey, 0f);
         PlayerPrefs.Save();
-        CurrentHour = Mathf.Repeat(startHour, 24f);
+        activeStartHour = Mathf.Repeat(nextStartHour, 24f);
+        PlayerPrefs.SetFloat(NightStartHourPlayerPrefsKey, activeStartHour);
+        CurrentHour = activeStartHour;
         nightEndPending = false;
+        suppressNightEndScreen = false;
         Time.timeScale = previousTimeScale;
         CursorUIState.ReleaseFreeCursor(this);
         UpdateClockText();
@@ -325,7 +359,7 @@ public class TimeController : MonoBehaviour
             GUI.Label(new Rect(18f, 18f, 120f, 34f), "Đêm " + NightNumber, nightLabel);
         }
 
-        if (!nightEndPending)
+        if (!nightEndPending || suppressNightEndScreen)
             return;
 
         float width = Mathf.Min(520f, Screen.width - 40f);
