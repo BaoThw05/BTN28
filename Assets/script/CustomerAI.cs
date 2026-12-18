@@ -48,6 +48,7 @@ public class CustomerAI : MonoBehaviour
     [SerializeField] private TMP_Text orderText;
     [SerializeField] private Image foodImageDisplay;
     private Button orderCardButton;
+    private Image coffeeOrderBadge;
     [SerializeField] private Slider timerSlider;
     [SerializeField] private Image timerFillImage;
 
@@ -247,7 +248,7 @@ public class CustomerAI : MonoBehaviour
                 remainingWaitTime = Mathf.Max(0f, remainingWaitTime - Time.deltaTime);
                 UpdateTimerUI();
                 if (remainingWaitTime <= 0f)
-                    FinishOrder(false, null);
+                    FinishOrder(false, null, false, true);
             }
         }
         else if (state == OrderState.Leaving)
@@ -317,9 +318,23 @@ public class CustomerAI : MonoBehaviour
 
             string deliveredKey = NormalizeOrderKey(deliveredFood);
             if (deliveredKey == "coffee")
+            {
+                if (dayThreeCoffeeDelivered)
+                {
+                    FinishOrder(false, playerInteraction);
+                    return;
+                }
                 dayThreeCoffeeDelivered = true;
+            }
             else if (deliveredKey == "burger" || deliveredKey == "fullburger")
+            {
+                if (dayThreeBurgerDelivered)
+                {
+                    FinishOrder(false, playerInteraction);
+                    return;
+                }
                 dayThreeBurgerDelivered = true;
+            }
             else
             {
                 FinishOrder(false, playerInteraction);
@@ -379,6 +394,12 @@ public class CustomerAI : MonoBehaviour
             foodImageDisplay.sprite = GetOrderImage();
             foodImageDisplay.preserveAspect = true;
             foodImageDisplay.gameObject.SetActive(foodImageDisplay.sprite != null);
+            if (coffeeOrderBadge != null)
+            {
+                bool showCoffeeBadge = NormalizeOrderKey(requestedFood) == "burgercoffee" && coffeeImage != null;
+                coffeeOrderBadge.sprite = coffeeImage;
+                coffeeOrderBadge.gameObject.SetActive(showCoffeeBadge);
+            }
         }
         if (timerSlider != null)
         {
@@ -407,6 +428,27 @@ public class CustomerAI : MonoBehaviour
         orderCardButton.targetGraphic = foodImageDisplay;
         orderCardButton.onClick.RemoveListener(OnOrderCardClicked);
         orderCardButton.onClick.AddListener(OnOrderCardClicked);
+
+        Transform badgeTransform = foodImageDisplay.transform.Find("CoffeeOrderBadge");
+        if (badgeTransform == null)
+        {
+            GameObject badgeObject = new GameObject("CoffeeOrderBadge", typeof(RectTransform),
+                typeof(CanvasRenderer), typeof(Image));
+            badgeTransform = badgeObject.transform;
+            badgeTransform.SetParent(foodImageDisplay.transform, false);
+        }
+
+        RectTransform badgeRect = badgeTransform.GetComponent<RectTransform>();
+        badgeRect.anchorMin = Vector2.one;
+        badgeRect.anchorMax = Vector2.one;
+        badgeRect.pivot = Vector2.one;
+        badgeRect.anchoredPosition = new Vector2(-2f, -2f);
+        badgeRect.sizeDelta = new Vector2(38f, 38f);
+        coffeeOrderBadge = badgeTransform.GetComponent<Image>();
+        coffeeOrderBadge.preserveAspect = true;
+        coffeeOrderBadge.raycastTarget = false;
+        coffeeOrderBadge.sprite = coffeeImage;
+        coffeeOrderBadge.gameObject.SetActive(false);
     }
 
     private void OnOrderCardClicked()
@@ -434,7 +476,8 @@ public class CustomerAI : MonoBehaviour
         return orderImage != null ? orderImage : foodImage;
     }
 
-    private void FinishOrder(bool success, PlayerOrderInteraction playerInteraction, bool containsBurntMeat = false)
+    private void FinishOrder(bool success, PlayerOrderInteraction playerInteraction,
+        bool containsBurntMeat = false, bool timedOut = false)
     {
         if (state == OrderState.Leaving)
             return;
@@ -449,15 +492,31 @@ public class CustomerAI : MonoBehaviour
         leavingWaitTimer = 0f;
         if (success)
         {
-            int reward = GetRewardForCurrentOrder();
+            bool isBurgerCoffeeOrder = NormalizeOrderKey(requestedFood) == "burgercoffee";
+            int reward = isBurgerCoffeeOrder
+                ? (dayThreeBurgerDelivered ? 25 : 0) + (dayThreeCoffeeDelivered ? 10 : 0)
+                : GetRewardForCurrentOrder();
             if (playerInteraction != null)
                 playerInteraction.AddMoney(reward);
             if (TimeController.Instance != null)
                 TimeController.Instance.RegisterEarnings(reward);
             TutorialManager.NotifyFoodDelivered();
         }
+        else if (NormalizeOrderKey(requestedFood) == "burgercoffee")
+        {
+            // Each correctly delivered part is still paid when the other part
+            // is wrong or burnt; the overall order review remains a failure.
+            int partialReward = (dayThreeBurgerDelivered ? 25 : 0) + (dayThreeCoffeeDelivered ? 10 : 0);
+            if (partialReward > 0)
+            {
+                if (playerInteraction != null)
+                    playerInteraction.AddMoney(partialReward);
+                if (TimeController.Instance != null)
+                    TimeController.Instance.RegisterEarnings(partialReward);
+            }
+        }
 
-        ShowAutomaticReview(success, containsBurntMeat);
+        ShowAutomaticReview(success, containsBurntMeat, timedOut);
 
         if (timerSlider != null)
             timerSlider.gameObject.SetActive(false);
@@ -480,7 +539,7 @@ public class CustomerAI : MonoBehaviour
     {
         switch (NormalizeOrderKey(requestedFood))
         {
-            case "burgercoffee": return 35;
+            case "burgercoffee": return 0;
             case "beefburger": return 10;
             case "cheeseburger": return 15;
             case "burgerlettucetomato": return 18;
@@ -675,22 +734,66 @@ public class CustomerAI : MonoBehaviour
         }
     }
 
-    private void ShowAutomaticReview(bool success, bool containsBurntMeat)
+    private void ShowAutomaticReview(bool success, bool containsBurntMeat, bool timedOut)
     {
-        int stars = success ? Random.Range(4, 6) : Random.Range(1, 4);
-        string[] positiveReviews =
+        bool isCombo = NormalizeOrderKey(requestedFood) == "burgercoffee";
+        bool deliveredPartOfCombo = isCombo && (dayThreeBurgerDelivered || dayThreeCoffeeDelivered);
+        int stars;
+        if (success)
         {
-            "Burger ngon, đúng món tôi gọi!",
-            "Thịt chín vừa, phần ăn rất ổn!",
-            "Đúng yêu cầu, tôi sẽ quay lại!"
-        };
-        string[] failedReviews = containsBurntMeat
-            ? new[] { "Thịt bị cháy, tôi không hài lòng.", "Burger có thịt cháy, lần sau chú ý nhé.", "Món bị khét nên tôi không thể đánh giá cao." }
-            : new[] { "Món này không đúng đơn tôi gọi.", "Bạn đã làm nhầm hamburger của tôi.", "Sai nguyên liệu nên món chưa đúng yêu cầu." };
+            float waitRatio = normalOrderWaitTime > 0f
+                ? Mathf.Clamp01(remainingWaitTime / normalOrderWaitTime)
+                : 0f;
+            stars = waitRatio >= 0.66f ? 5
+                : waitRatio >= 0.33f ? 4
+                : 3;
+        }
+        else
+        {
+            stars = containsBurntMeat ? 1
+                : deliveredPartOfCombo ? 3
+                : timedOut ? 1
+                : 2;
+        }
 
-        string review = success
-            ? positiveReviews[Random.Range(0, positiveReviews.Length)]
-            : failedReviews[Random.Range(0, failedReviews.Length)];
+        string review;
+        if (success)
+        {
+            if (stars == 5)
+            {
+                review = isCombo
+                    ? "Phục vụ rất nhanh! Hamburger và cà phê đều hoàn hảo. Cảm ơn!"
+                    : NormalizeOrderKey(requestedFood) == "coffee"
+                        ? "Cà phê rất ngon và được phục vụ rất nhanh. Tuyệt vời!"
+                        : "Món rất ngon và được phục vụ nhanh. Tôi sẽ quay lại!";
+            }
+            else if (stars == 4)
+            {
+                review = isCombo
+                    ? "Hamburger và cà phê đúng yêu cầu. Tôi hài lòng!"
+                    : "Món đúng yêu cầu, tôi hài lòng!";
+            }
+            else
+            {
+                review = "Món đúng yêu cầu, nhưng lần sau mong bạn phục vụ nhanh hơn.";
+            }
+        }
+        else if (containsBurntMeat)
+            review = "Thịt bị cháy nên món không đạt. Lần sau chú ý canh chảo nhé.";
+        else if (deliveredPartOfCombo)
+        {
+            if (dayThreeCoffeeDelivered && !dayThreeBurgerDelivered)
+                review = "Cà phê đúng món, nhưng hamburger chưa đúng. Tôi chỉ tính tiền cà phê nhé.";
+            else if (dayThreeBurgerDelivered && !dayThreeCoffeeDelivered)
+                review = "Hamburger đúng món, nhưng cà phê chưa xong. Tôi chỉ tính tiền hamburger nhé.";
+            else
+                review = "Một phần đơn hàng chưa đúng yêu cầu. Lần sau kiểm tra kỹ nhé.";
+        }
+        else if (timedOut)
+            review = "Tôi đợi lâu nhưng món vẫn chưa xong. Lần sau nhanh hơn nhé.";
+        else
+            review = "Món này chưa đúng với đơn tôi gọi. Lần sau kiểm tra lại nhé.";
+
         if (orderText != null)
         {
             orderText.text = review;

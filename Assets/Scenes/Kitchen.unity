@@ -4237,7 +4237,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -6, y: 40}
+  m_AnchoredPosition: {x: -6, y: -10}
   m_SizeDelta: {x: 200, y: 50}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &465630788
@@ -10718,7 +10718,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 3.5770264, y: 17.247986}
+  m_AnchoredPosition: {x: 3.5771484, y: 17.248047}
   m_SizeDelta: {x: -600.427, y: -264.361}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1165090672
@@ -11067,7 +11067,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: 109.934, y: 127.283}
+  m_AnchoredPosition: {x: 109.93408, y: 127.28296}
   m_SizeDelta: {x: -219.87, y: 254.567}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1238034237
@@ -11259,11 +11259,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TimeController
   dayDurationSeconds: 600
-  startHour: 12
+  startHour: 7
+  closingHour: 22
+  minimumDailyEarnings: 40
   timeText: {fileID: 34227019}
   nightText: {fileID: 0}
   daySummaryScreen: {fileID: 2098347123}
   cameraHudSprite: {fileID: 181159533, guid: 93398575f34ca3943a5fb5e5ec6be9e8, type: 3}
+  farmerPrefab: {fileID: 100100000, guid: 8f55cf01b5b29b24a87a338b90741196, type: 3}
+  customerPrefabs:
+  - {fileID: 100100000, guid: ef22d5c3cb3e2624fa08a5cabcadaa05, type: 3}
+  - {fileID: 100100000, guid: 6c949d0d41f5d74499a323df5c8e2ee9, type: 3}
+  - {fileID: 100100000, guid: b1c3cc24156baac428ec0c861c29e93f, type: 3}
+  - {fileID: 100100000, guid: 159ac8056a09ce14da910714b8927db8, type: 3}
+  - {fileID: 100100000, guid: e571b3eb0dc093d4e8e72d2d6ec7a7a9, type: 3}
   thirdNightEventNumber: 3
   onNightEnded:
     m_PersistentCalls:
@@ -11272,15 +11281,15 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   sunriseHour: 7
-  sunsetHour: 20.5
+  sunsetHour: 18
   midnightSkybox: {fileID: 2100000, guid: 1cc6e6796f833a94f94e6d794ca654c3, type: 2}
   dawnSkybox: {fileID: 2100000, guid: 7c86d4abbd33b564b9e773aceadb8572, type: 2}
   daySkybox: {fileID: 2100000, guid: 67950864b84c5db4f9eee7ca51c85571, type: 2}
   sunsetSkybox: {fileID: 2100000, guid: 44d0573bf6d91e447b62f3aff840f2ae, type: 2}
   dawnSkyStartHour: 5
   daySkyStartHour: 8
-  sunsetSkyStartHour: 17
-  midnightSkyStartHour: 21
+  sunsetSkyStartHour: 17.5
+  midnightSkyStartHour: 20.5
   midnightSkyTint: {r: 0.55, g: 0.62, b: 0.85, a: 1}
   dawnSkyTint: {r: 1, g: 0.72, b: 0.55, a: 1}
   daySkyTint: {r: 1, g: 1, b: 1, a: 1}
@@ -11289,7 +11298,7 @@ MonoBehaviour:
   moonLight: {fileID: 0}
   dayNightController: {fileID: 0}
   dayAmbientLight: {r: 0.65, g: 0.65, b: 0.65, a: 1}
-  nightAmbientLight: {r: 0.08, g: 0.1, b: 0.2, a: 1}
+  nightAmbientLight: {r: 0.035, g: 0.045, b: 0.09, a: 1}
   maxSunLightIntensity: 1.85
   maxMoonLightIntensity: 0.2
 --- !u!4 &1267204666
@@ -16003,7 +16012,7 @@ MonoBehaviour:
   m_VertexBufferAutoSizeReduction: 0
   m_useMaxVisibleDescender: 1
   m_pageToDisplay: 1
-  m_margin: {x: 0, y: 0, z: 142.2654, w: 0}
+  m_margin: {x: 0, y: 0, z: 243.01906, w: -20.913818}
   m_isUsingLegacyAnimationComponent: 0
   m_isVolumetricText: 0
   m_hasFontAssetChanged: 0

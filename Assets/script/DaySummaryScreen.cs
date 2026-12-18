@@ -58,7 +58,8 @@ public class DaySummaryScreen : MonoBehaviour
             nextDayButtonText = nextDayButton.GetComponentInChildren<TMP_Text>(true);
     }
 
-    public void ShowSummary(int dayNumber, int servedCount, int earnedToday, int totalMoney, Action onContinue)
+    public void ShowSummary(int dayNumber, int servedCount, int earnedToday, int totalMoney,
+        int minimumDailyEarnings, Action onContinue)
     {
         // The panel starts inactive in the scene, so Awake may not have run
         // before this method is called. Resolve the child UI before updating it.
@@ -69,11 +70,13 @@ public class DaySummaryScreen : MonoBehaviour
         if (servedText != null)
             servedText.text = $"Số khách đã phục vụ: {servedCount}";
         if (dayEarningsText != null)
-            dayEarningsText.text = $"Tiền kiếm được: +{earnedToday}$";
+            dayEarningsText.text = $"Tiền kiếm được: +{earnedToday}$ / yêu cầu: {minimumDailyEarnings}$";
         if (totalMoneyText != null)
             totalMoneyText.text = $"Tổng tiền hiện có: {totalMoney}$";
         if (nextDayButtonText != null)
-            nextDayButtonText.text = $"SANG NGÀY {dayNumber + 1}";
+            nextDayButtonText.text = earnedToday >= minimumDailyEarnings
+                ? $"SANG NGÀY {dayNumber + 1}"
+                : $"CHƠI LẠI NGÀY {dayNumber}";
 
         gameObject.SetActive(true);
     }

@@ -6,6 +6,9 @@ using UnityEngine;
 public class PlayerEconomy : MonoBehaviour
 {
     private const string MoneyPlayerPrefsKey = "BurgerMoney";
+    private const string InventoryItemKeyPrefix = "BurgerInventory_";
+    private const string FridgeStockKeyPrefix = "BurgerFridgeStock_";
+    private const string MeatShopItemId = "shop_meat";
     public static PlayerEconomy Instance { get; private set; }
     private static bool sessionInitialized;
 
@@ -58,12 +61,30 @@ public class PlayerEconomy : MonoBehaviour
         if (currentCount == 0) inventoryOrder.Add(item);
         Money -= (int)totalPrice;
         inventory[item] = currentCount + quantity;
+        SaveItemCount(item, currentCount + quantity);
+        if (item.itemId == MeatShopItemId)
+            AddFridgeStock(MeatShopItemId, quantity);
         SaveMoney();
         Changed?.Invoke();
         return true;
     }
 
-    public int GetItemCount(ShopItem item) => item != null && inventory.TryGetValue(item, out int count) ? count : 0;
+    public int GetItemCount(ShopItem item)
+    {
+        if (item == null)
+            return 0;
+        if (inventory.TryGetValue(item, out int count))
+            return count;
+
+        count = Mathf.Max(0, PlayerPrefs.GetInt(GetInventoryItemKey(item.itemId), 0));
+        if (count > 0)
+        {
+            inventory[item] = count;
+            if (!inventoryOrder.Contains(item))
+                inventoryOrder.Add(item);
+        }
+        return count;
+    }
 
     public bool HasItem(ShopItem item, int quantity = 1)
     {
@@ -80,6 +101,7 @@ public class PlayerEconomy : MonoBehaviour
 
         if (currentCount == 0) inventoryOrder.Add(item);
         inventory[item] = currentCount + quantity;
+        SaveItemCount(item, currentCount + quantity);
         Changed?.Invoke();
         return true;
     }
@@ -98,12 +120,17 @@ public class PlayerEconomy : MonoBehaviour
         else
             inventory[item] = remaining;
 
+        SaveItemCount(item, remaining);
+
         Changed?.Invoke();
         return true;
     }
 
     public void ClearInventory()
     {
+        foreach (ShopItem item in inventoryOrder)
+            if (item != null && !string.IsNullOrWhiteSpace(item.itemId))
+                PlayerPrefs.DeleteKey(GetInventoryItemKey(item.itemId));
         if (inventory.Count == 0) return;
         inventory.Clear();
         inventoryOrder.Clear();
@@ -139,7 +166,57 @@ public class PlayerEconomy : MonoBehaviour
     public static void ResetSessionMoney()
     {
         PlayerPrefs.DeleteKey(MoneyPlayerPrefsKey);
+        string[] shopItemIds =
+        {
+            "shop_burger_bun", "shop_cheese", "shop_lettuce", MeatShopItemId,
+            "shop_onion", "shop_tomato"
+        };
+        foreach (string itemId in shopItemIds)
+        {
+            PlayerPrefs.DeleteKey(GetInventoryItemKey(itemId));
+            PlayerPrefs.DeleteKey(GetFridgeStockKey(itemId));
+        }
         sessionInitialized = false;
+    }
+
+    public static int GetFridgeStock(string itemId, int defaultCount)
+    {
+        return Mathf.Max(0, PlayerPrefs.GetInt(GetFridgeStockKey(itemId), defaultCount));
+    }
+
+    public static bool TryConsumeFridgeStock(string itemId, int defaultCount = 5)
+    {
+        string key = GetFridgeStockKey(itemId);
+        int stock = Mathf.Max(0, PlayerPrefs.GetInt(key, defaultCount));
+        if (stock <= 0)
+            return false;
+
+        PlayerPrefs.SetInt(key, stock - 1);
+        PlayerPrefs.Save();
+        return true;
+    }
+
+    private static void AddFridgeStock(string itemId, int quantity)
+    {
+        string key = GetFridgeStockKey(itemId);
+        int current = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : 0;
+        PlayerPrefs.SetInt(key, Mathf.Max(0, current) + quantity);
+    }
+
+    private static string GetInventoryItemKey(string itemId) => InventoryItemKeyPrefix + itemId;
+    private static string GetFridgeStockKey(string itemId) => FridgeStockKeyPrefix + itemId;
+
+    private static void SaveItemCount(ShopItem item, int count)
+    {
+        if (item == null || string.IsNullOrWhiteSpace(item.itemId))
+            return;
+
+        string key = GetInventoryItemKey(item.itemId);
+        if (count > 0)
+            PlayerPrefs.SetInt(key, count);
+        else
+            PlayerPrefs.DeleteKey(key);
+        PlayerPrefs.Save();
     }
 
     private void SaveMoney()
