@@ -16,6 +16,7 @@ public class TimeController : MonoBehaviour
     [Header("Thời gian trong game")]
     [SerializeField, Min(1f)] private float dayDurationSeconds = 600f;
     [SerializeField, Range(0f, 24f)] private float startHour = 6f;
+    [SerializeField, Min(0)] private int minimumDailyEarnings = 40;
     [SerializeField] private TMP_Text timeText;
     [SerializeField] private TMP_Text nightText;
     [SerializeField] private DaySummaryScreen daySummaryScreen;
@@ -425,7 +426,11 @@ public class TimeController : MonoBehaviour
         if (daySummaryScreen != null)
         {
             int totalMoney = PlayerEconomy.Instance != null ? PlayerEconomy.Instance.Money : 0;
-            daySummaryScreen.ShowSummary(NightNumber, ServedToday, earnedMoneyToday, totalMoney, BeginNextNight);
+            Action nextAction = earnedMoneyToday >= minimumDailyEarnings
+                ? BeginNextNight
+                : RetryCurrentNight;
+            daySummaryScreen.ShowSummary(NightNumber, ServedToday, earnedMoneyToday,
+                totalMoney, minimumDailyEarnings, nextAction);
         }
     }
 
@@ -454,6 +459,39 @@ public class TimeController : MonoBehaviour
         earnedMoneyToday += Mathf.Max(0, amount);
         PlayerPrefs.SetInt(EarnedTodayPlayerPrefsKey, earnedMoneyToday);
         PlayerPrefs.Save();
+    }
+
+    private void RetryCurrentNight()
+    {
+        elapsedNightSeconds = 0f;
+        ServedToday = 0;
+        earnedMoneyToday = 0;
+        activeStartHour = Mathf.Repeat(startHour, 24f);
+        CurrentHour = activeStartHour;
+        nightEndPending = false;
+        suppressNightEndScreen = false;
+        suppressNextNightAdvance = false;
+        customerWaitingForNextDay = null;
+        Time.timeScale = previousTimeScale;
+        CursorUIState.ReleaseFreeCursor(this);
+
+        PlayerPrefs.SetFloat(NightElapsedPlayerPrefsKey, 0f);
+        PlayerPrefs.SetInt(ServedTodayPlayerPrefsKey, 0);
+        PlayerPrefs.SetInt(EarnedTodayPlayerPrefsKey, 0);
+        PlayerPrefs.SetFloat(NightStartHourPlayerPrefsKey, activeStartHour);
+        PlayerPrefs.Save();
+
+        UpdateClockText();
+        UpdateNightText();
+        UpdateDayNight();
+        UpdateSkybox();
+        SetBackgroundMusicPlaying(true);
+        CacheInactiveSceneCustomers();
+        CustomerAI firstCustomer = FindObjectOfType<CustomerAI>();
+        if (firstCustomer != null)
+            firstCustomer.StartNextGuest(ServedToday);
+        else
+            Debug.LogError("Cannot replay the day because no CustomerAI scene instance was found.", this);
     }
 
     private void BeginNextNight()
