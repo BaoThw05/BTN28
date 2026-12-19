@@ -1,12 +1,54 @@
 using UnityEngine;
 using UnityEngine.UI;
+using System.Collections.Generic;
 
 public sealed class SoundSettings
 {
     const string MusicKey = "Audio.Music";
     const string EffectsKey = "Audio.Effects";
+    private static readonly HashSet<AudioSource> musicSources = new HashSet<AudioSource>();
     public static float Music => Mathf.Clamp01(PlayerPrefs.GetFloat(MusicKey, .3f));
     public static float Effects => Mathf.Clamp01(PlayerPrefs.GetFloat(EffectsKey, 1f));
+
+    public static void SetMusicVolume(float volume)
+    {
+        PlayerPrefs.SetFloat(MusicKey, Mathf.Clamp01(volume));
+        ApplyMusicVolumes();
+        ApplyPlayerVolumes();
+    }
+
+    public static void SetEffectsVolume(float volume)
+    {
+        PlayerPrefs.SetFloat(EffectsKey, Mathf.Clamp01(volume));
+        ApplyPlayerVolumes();
+    }
+
+    private static void ApplyPlayerVolumes()
+    {
+        PlayerOrderInteraction player = Object.FindFirstObjectByType<PlayerOrderInteraction>();
+        if (player != null)
+            player.ApplySoundSettings();
+    }
+
+    public static void RegisterMusicSource(AudioSource source)
+    {
+        if (source == null) return;
+        musicSources.Add(source);
+        source.volume = Music;
+    }
+
+    public static void UnregisterMusicSource(AudioSource source)
+    {
+        if (source != null)
+            musicSources.Remove(source);
+    }
+
+    private static void ApplyMusicVolumes()
+    {
+        musicSources.RemoveWhere(source => source == null);
+        foreach (AudioSource source in musicSources)
+            source.volume = Music;
+    }
 
     readonly MonoBehaviour owner;
     readonly Texture2D paper;
