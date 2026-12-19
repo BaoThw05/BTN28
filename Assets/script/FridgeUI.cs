@@ -13,7 +13,8 @@ public class FridgeUI : MonoBehaviour
         public string itemName;
         public string label;
         public GameObject prefab;
-        public int count = 5;
+        public string shopId;
+        public int count;
         public Button button;
         public TMP_Text countText;
         public RawImage icon;
@@ -57,9 +58,7 @@ public class FridgeUI : MonoBehaviour
                 itemName = itemNames[i],
                 label = GetLabel(itemNames[i]),
                 prefab = itemPrefabs[i],
-                count = itemNames[i] == "RawMeat"
-                    ? PlayerEconomy.GetFridgeStock("shop_meat", 5)
-                    : 5
+                shopId = GetShopId(itemNames[i])
             });
         }
 
@@ -78,6 +77,8 @@ public class FridgeUI : MonoBehaviour
         if (!initialized || panelObject == null)
             return;
 
+        foreach (ItemSlot slot in slots)
+            RefreshStock(slot);
         panelObject.SetActive(true);
         IsOpen = true;
         SetPlayerControls(false);
@@ -157,7 +158,7 @@ public class FridgeUI : MonoBehaviour
 
     private void BuildItemSlots(RectTransform panel)
     {
-        float cardWidth = 148f;
+        float cardWidth = 124f;
         float cardHeight = 285f;
         float gap = 12f;
         float totalWidth = slots.Count * cardWidth + Mathf.Max(0, slots.Count - 1) * gap;
@@ -175,7 +176,6 @@ public class FridgeUI : MonoBehaviour
             else
             {
                 card = CreateRect("Slot_" + slot.itemName, panel);
-                SetRect(card, new Vector2(firstX + i * (cardWidth + gap), -5f), new Vector2(cardWidth, cardHeight));
                 Image cardBackground = card.gameObject.AddComponent<Image>();
                 cardBackground.color = new Color(0.19f, 0.25f, 0.27f, 1f);
                 card.gameObject.AddComponent<Button>();
@@ -187,6 +187,7 @@ public class FridgeUI : MonoBehaviour
                 CreateText("Count", card, "x" + slot.count, 20f, FontStyles.Normal,
                     new Vector2(0f, -94f), new Vector2(cardWidth - 12f, 38f), TextAlignmentOptions.Center);
             }
+            SetRect(card, new Vector2(firstX + i * (cardWidth + gap), -5f), new Vector2(cardWidth, cardHeight));
             Image background = card.GetComponent<Image>();
             slot.button = card.GetComponent<Button>();
             if (slot.button == null)
@@ -212,7 +213,7 @@ public class FridgeUI : MonoBehaviour
             label.text = slot.label;
             label.color = Color.white;
             slot.countText = card.Find("Count").GetComponent<TMP_Text>();
-            slot.countText.text = "x" + slot.count;
+            RefreshStock(slot);
             slot.countText.color = new Color(0.95f, 0.82f, 0.4f);
         }
     }
@@ -291,22 +292,39 @@ public class FridgeUI : MonoBehaviour
         return iconTexture;
     }
 
+    private static string GetShopId(string ingredient)
+    {
+        switch (ingredient)
+        {
+            case "RawMeat": return "shop_meat";
+            case "BurgerBun": return "shop_burger_bun";
+            default: return "shop_" + ingredient.ToLowerInvariant();
+        }
+    }
+
+    private void RefreshStock(ItemSlot slot)
+    {
+        slot.count = PlayerEconomy.GetFridgeStock(slot.shopId);
+        bool hasTop = slot.itemName == "BurgerBun" && player != null && player.NeedsBunTop;
+        slot.countText.text = hasTop && slot.count == 0 ? "Nửa trên" : "x" + slot.count;
+        slot.button.interactable = slot.count > 0 || hasTop;
+    }
+
     private void SelectItem(ItemSlot slot)
     {
-        if (slot.count <= 0 || player == null)
-            return;
-        if (!player.TryPickUpFridgeIngredient(slot.itemName, slot.prefab))
-            return;
-
-        if (slot.itemName == "RawMeat" && !PlayerEconomy.TryConsumeFridgeStock("shop_meat", 5))
+        if (player == null) return;
+        RefreshStock(slot);
+        if (!slot.button.interactable) return;
+        if (slot.itemName == "BurgerBun")
         {
-            Debug.LogError("Could not decrement raw meat stock after pickup.", this);
-            return;
+            if (TutorialManager.IsTutorialActive || !player.TakeBuns()) return;
         }
-
-        slot.count--;
-        slot.countText.text = "x" + slot.count;
-        slot.button.interactable = slot.count > 0;
+        else
+        {
+            if (!player.TryPickUpFridgeIngredient(slot.itemName, slot.prefab)) return;
+            PlayerEconomy.TryConsumeFridgeStock(slot.shopId);
+        }
+        RefreshStock(slot);
         CloseFridgeUI();
     }
 
@@ -408,6 +426,7 @@ public class FridgeUI : MonoBehaviour
             case "Tomato": return "Ca chua";
             case "Onion": return "Hanh tay";
             case "Cheese": return "Pho mai";
+            case "BurgerBun": return "Vỏ bánh";
             default: return itemName;
         }
     }

@@ -57,13 +57,14 @@ public class PlayerEconomy : MonoBehaviour
 
         int currentCount = GetItemCount(item);
         if (currentCount > int.MaxValue - quantity) return false;
+        int stock = GetFridgeStock(item.itemId);
+        if (stock > int.MaxValue - quantity) return false;
 
         if (currentCount == 0) inventoryOrder.Add(item);
         Money -= (int)totalPrice;
         inventory[item] = currentCount + quantity;
+        PlayerPrefs.SetInt(GetFridgeStockKey(item.itemId), stock + quantity);
         SaveItemCount(item, currentCount + quantity);
-        if (item.itemId == MeatShopItemId)
-            AddFridgeStock(MeatShopItemId, quantity);
         SaveMoney();
         Changed?.Invoke();
         return true;
@@ -179,28 +180,35 @@ public class PlayerEconomy : MonoBehaviour
         sessionInitialized = false;
     }
 
-    public static int GetFridgeStock(string itemId, int defaultCount)
-    {
-        return Mathf.Max(0, PlayerPrefs.GetInt(GetFridgeStockKey(itemId), defaultCount));
-    }
-
-    public static bool TryConsumeFridgeStock(string itemId, int defaultCount = 5)
+    public static int GetFridgeStock(string itemId)
     {
         string key = GetFridgeStockKey(itemId);
-        int stock = Mathf.Max(0, PlayerPrefs.GetInt(key, defaultCount));
+        if (PlayerPrefs.HasKey(key)) return Mathf.Max(0, PlayerPrefs.GetInt(key));
+        // Older saves stored non-meat purchases only in the shop inventory.
+        int bought = Mathf.Clamp(PlayerPrefs.GetInt(GetInventoryItemKey(itemId), 0), 0, int.MaxValue - 5);
+        return 5 + bought;
+    }
+
+    public static bool TryConsumeFridgeStock(string itemId)
+    {
+        string key = GetFridgeStockKey(itemId);
+        int stock = GetFridgeStock(itemId);
         if (stock <= 0)
             return false;
 
         PlayerPrefs.SetInt(key, stock - 1);
+        string inventoryKey = GetInventoryItemKey(itemId);
+        int bought = PlayerPrefs.GetInt(inventoryKey, 0);
+        if (bought > 0)
+        {
+            ShopItem item = Instance != null
+                ? Instance.inventoryOrder.Find(entry => entry != null && entry.itemId == itemId)
+                : null;
+            if (item != null) Instance.TryRemoveItem(item);
+            else PlayerPrefs.SetInt(inventoryKey, bought - 1);
+        }
         PlayerPrefs.Save();
         return true;
-    }
-
-    private static void AddFridgeStock(string itemId, int quantity)
-    {
-        string key = GetFridgeStockKey(itemId);
-        int current = PlayerPrefs.HasKey(key) ? PlayerPrefs.GetInt(key) : 0;
-        PlayerPrefs.SetInt(key, Mathf.Max(0, current) + quantity);
     }
 
     private static string GetInventoryItemKey(string itemId) => InventoryItemKeyPrefix + itemId;

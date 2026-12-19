@@ -226,10 +226,10 @@ public class PlayerOrderInteraction : MonoBehaviour
                 fridgeInteraction = fridge.AddComponent<FridgeInteraction>();
             fridgeInteraction.Initialize(this, playerCamera, new string[]
             {
-                "RawMeat", "Lettuce", "Tomato", "Onion", "Cheese"
+                "RawMeat", "Lettuce", "Tomato", "Onion", "Cheese", "BurgerBun"
             }, new GameObject[]
             {
-                rawMeatPrefab, lettucePrefab, tomatoPrefab, onionPrefab, cheesePrefab
+                rawMeatPrefab, lettucePrefab, tomatoPrefab, onionPrefab, cheesePrefab, bunBottomPrefab
             });
         }
         ConfigureStation("pan_B", CookingStation.StationType.Pan);
@@ -755,30 +755,39 @@ public class PlayerOrderInteraction : MonoBehaviour
         return true;
     }
 
-    private void TakeBuns()
+    public bool NeedsBunTop => ingredients.Contains("BunBottom") && !ingredients.Contains("BunTop");
+
+    public bool TakeBuns()
     {
         if (!string.IsNullOrEmpty(carriedIngredient) || HasFood)
         {
             ShowActionMessage("Place the ingredient you are carrying first.", 2f);
-            return;
+            return false;
         }
         string bun = !ingredients.Contains("BunBottom") ? "BunBottom" :
                      !ingredients.Contains("BunTop") ? "BunTop" : null;
         if (bun == null)
         {
             ShowActionMessage("Both burger buns have been collected.", 2f);
-            return;
+            return false;
         }
         GameObject prefab = bun == "BunBottom" ? bunBottomPrefab : bunTopPrefab;
         if (prefab == null)
         {
             ShowActionMessage("Missing burger bun prefab: " + bun, 2f);
-            return;
+            return false;
+        }
+        // One purchased bun supplies both halves, including the last top at zero stock.
+        if (bun == "BunBottom" && !PlayerEconomy.TryConsumeFridgeStock("shop_burger_bun"))
+        {
+            ShowActionMessage("Đã hết vỏ bánh. Hãy mua thêm ở cửa hàng.", 2f);
+            return false;
         }
         ingredients.Add(bun);
         PickUpIngredient(bun, prefab);
         TutorialManager.NotifyBunPickedUp(bun);
         ShowActionMessage("Carry " + IngredientLabel(bun) + " to the assembly table.", 2f);
+        return true;
     }
 
     private void UsePan(CookingStation station)

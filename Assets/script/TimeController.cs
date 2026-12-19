@@ -396,14 +396,17 @@ public class TimeController : MonoBehaviour
         }
 #endif
 
-        bool isRestaurantScene = SceneManager.GetActiveScene().name == "Kitchen";
-        if (isRestaurantScene && !nightEndPending && !DayTransitionScreen.IsTransitioning &&
+        string sceneName = SceneManager.GetActiveScene().name;
+        bool inKitchen = sceneName == "Kitchen";
+        if ((inKitchen || sceneName == "Town") && !nightEndPending && !DayTransitionScreen.IsTransitioning &&
             !TutorialManager.IsTutorialActive && dayDurationSeconds > 0f)
         {
-            elapsedNightSeconds += Time.deltaTime;
+            elapsedNightSeconds = Mathf.Min(elapsedNightSeconds + Time.deltaTime, ShiftSeconds);
             PlayerPrefs.SetFloat(NightElapsedPlayerPrefsKey, elapsedNightSeconds);
             UpdateShiftClock();
-            CheckClosingTime();
+            // Town shares the clock, but only Kitchen owns the closing events and summary.
+            if (inKitchen)
+                CheckClosingTime();
         }
 
         UpdateClockText();
@@ -743,8 +746,12 @@ public class TimeController : MonoBehaviour
         }
 
         daylight = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(daylight));
-        if (sunLight != null) sunLight.intensity = maxSunLightIntensity * daylight;
-        if (moonLight != null) moonLight.intensity = maxMoonLightIntensity * (1f - daylight);
+        if (sunLight != null)
+            sunLight.intensity = sunLight == moonLight
+                ? Mathf.Lerp(maxMoonLightIntensity, maxSunLightIntensity, daylight)
+                : maxSunLightIntensity * daylight;
+        if (moonLight != null && moonLight != sunLight)
+            moonLight.intensity = maxMoonLightIntensity * (1f - daylight);
         RenderSettings.ambientLight = Color.Lerp(nightAmbientLight, dayAmbientLight, daylight);
     }
 

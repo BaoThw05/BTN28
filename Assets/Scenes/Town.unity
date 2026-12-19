@@ -14290,9 +14290,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2c0f5c33c231a10469dc93810e0c73c2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TimeController
-  dayDurationSeconds: 30
+  dayDurationSeconds: 600
   minimumDailyEarnings: 40
-  startHour: 12
+  startHour: 7
   timeText: {fileID: 267902858}
   nightText: {fileID: 0}
   daySummaryScreen: {fileID: 0}
@@ -14306,15 +14306,15 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   sunriseHour: 7
-  sunsetHour: 20.5
+  sunsetHour: 18
   midnightSkybox: {fileID: 2100000, guid: 1cc6e6796f833a94f94e6d794ca654c3, type: 2}
   dawnSkybox: {fileID: 2100000, guid: 7c86d4abbd33b564b9e773aceadb8572, type: 2}
   daySkybox: {fileID: 2100000, guid: 67950864b84c5db4f9eee7ca51c85571, type: 2}
   sunsetSkybox: {fileID: 2100000, guid: 44d0573bf6d91e447b62f3aff840f2ae, type: 2}
   dawnSkyStartHour: 5
   daySkyStartHour: 8
-  sunsetSkyStartHour: 17
-  midnightSkyStartHour: 21
+  sunsetSkyStartHour: 17.5
+  midnightSkyStartHour: 20.5
   midnightSkyTint: {r: 0.55, g: 0.62, b: 0.85, a: 1}
   dawnSkyTint: {r: 1, g: 0.72, b: 0.55, a: 1}
   daySkyTint: {r: 1, g: 1, b: 1, a: 1}
@@ -14323,7 +14323,7 @@ MonoBehaviour:
   moonLight: {fileID: 1555569056}
   dayNightController: {fileID: 1555569059}
   dayAmbientLight: {r: 0.65, g: 0.65, b: 0.65, a: 1}
-  nightAmbientLight: {r: 0.08, g: 0.1, b: 0.2, a: 1}
+  nightAmbientLight: {r: 0.035, g: 0.045, b: 0.09, a: 1}
   maxSunLightIntensity: 1.85
   maxMoonLightIntensity: 0.2
 --- !u!4 &517698684

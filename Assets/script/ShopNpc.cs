@@ -62,12 +62,13 @@ public class ShopNpc : MonoBehaviour
 
     private void OnGUI()
     {
+        if (gameObject.scene.name != "Town")
+            return;
+
         string instruction = null;
-        if (PlayerPrefs.GetInt(FarmShopTutorialPendingKey, 0) == 1)
+        if (farmTutorialStage >= 2 && PlayerPrefs.GetInt(FarmShopTutorialPendingKey, 0) == 1)
         {
-            instruction = farmTutorialStage >= 2
-                ? "Mua ít nhất một nguyên liệu cho cửa hàng nhé."
-                : "Ngày 2: Hãy bấm vào người bán để mua thêm nguyên liệu cho tiệm.";
+            instruction = "Mua ít nhất một nguyên liệu cho cửa hàng nhé.";
         }
         else if (Time.unscaledTime < purchaseCompleteUntil)
         {
