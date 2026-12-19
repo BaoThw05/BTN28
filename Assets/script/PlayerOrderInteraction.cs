@@ -777,6 +777,7 @@ public class PlayerOrderInteraction : MonoBehaviour
         }
         ingredients.Add(bun);
         PickUpIngredient(bun, prefab);
+        TutorialManager.NotifyBunPickedUp(bun);
         ShowActionMessage("Carry " + IngredientLabel(bun) + " to the assembly table.", 2f);
     }
 
@@ -1087,8 +1088,7 @@ public class PlayerOrderInteraction : MonoBehaviour
             ingredientVisuals[carriedIngredient] = PlaceVisualOnSurface(carriedIngredient, carriedIngredientVisual, assemblyTable);
         ingredients.Add(carriedIngredient);
         ArrangeBurgerLayersOnLid();
-        if (carriedIngredient == "CookedMeat")
-            TutorialManager.NotifyCookedMeatPlaced();
+        TutorialManager.NotifyIngredientPlacedOnTable(carriedIngredient);
         ShowActionMessage("Đã đặt " + IngredientLabel(carriedIngredient) + " lên nắp thùng để ráp burger.", 2f);
         carriedIngredient = null;
         carriedIngredientVisual = null;
@@ -1350,8 +1350,8 @@ public class PlayerOrderInteraction : MonoBehaviour
 
         string[] recipeOrder =
         {
-            "BunBottom", "ChoppedLettuce", "ChoppedTomato", "ChoppedOnion",
-            "ChoppedCheese", "CookedMeat", "BunTop"
+            "BunBottom", "CookedMeat", "ChoppedLettuce", "ChoppedTomato",
+            "ChoppedOnion", "ChoppedCheese", "BunTop"
         };
         Bounds lidBounds = GetBounds(assemblyTable);
         float nextLayerY = lidBounds.max.y + 0.025f;
@@ -1660,6 +1660,7 @@ public class PlayerOrderInteraction : MonoBehaviour
                     GetBounds(visual.transform).size.y, GetBounds(visual.transform).size.z);
                 if (largestDimension > 0.35f)
                     visual.transform.localScale *= 0.35f / largestDimension;
+                TutorialManager.NotifyPlacedIngredientPickedUp(item);
                 ShowActionMessage("Đã lấy " + IngredientLabel(item) + ". Click chuột trái vào bàn giữa để đặt.", 2.5f);
                 return true;
             }
