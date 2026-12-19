@@ -31,8 +31,19 @@ public class MouseMovement : MonoBehaviour
     void Update()
     {
         // Không đọc input chuột khi đang dùng con trỏ để thao tác UI.
-        if (CursorUIState.IsUIOpen || Cursor.lockState != CursorLockMode.Locked)
+        if (CursorUIState.IsUIOpen || FridgeUI.IsOpen || Time.timeScale <= 0f)
             return;
+
+        // Unity can release the pointer when the Game view loses focus.
+        if (Cursor.lockState != CursorLockMode.Locked)
+        {
+            if (Application.isFocused && Input.GetMouseButtonDown(0))
+            {
+                SyncLookAnglesToCamera();
+                CursorUIState.Apply();
+            }
+            return;
+        }
 
         float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity * Time.deltaTime;
         float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity * Time.deltaTime;
