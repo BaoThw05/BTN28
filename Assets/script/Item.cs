@@ -31,10 +31,11 @@ public class Item : MonoBehaviour
         FindUIReferences();
 
         bool hasItem = itemData != null && quantity > 0;
+        bool showIcon = hasItem && itemData.icon != null;
         if (iconImage != null)
         {
-            iconImage.sprite = hasItem ? itemData.icon : null;
-            iconImage.enabled = hasItem && itemData.icon != null;
+            iconImage.sprite = showIcon ? itemData.icon : null;
+            iconImage.enabled = showIcon;
         }
 
         if (itemNameText != null)
@@ -49,7 +50,9 @@ public class Item : MonoBehaviour
             quantityText.gameObject.SetActive(hasItem);
         }
 
-        gameObject.SetActive(hasItem);
+        // Hide the entire icon object for empty slots so any fallback background
+        // graphic on the same object cannot appear as a black square.
+        gameObject.SetActive(showIcon);
     }
 
     private void FindUIReferences()
