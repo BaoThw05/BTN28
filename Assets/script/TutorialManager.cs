@@ -9,7 +9,7 @@ using TMPro;
 public class TutorialManager : MonoBehaviour
 {
     private const float FarmerModelYawOffset = 87.824f;
-    private enum Step { IntroNPC, CheckOrder, GrillMeat, PlaceCookedMeat, GatherToppings, ChopVeggies, AssembleBurger, ServeCustomer, CoffeeMachine, CoffeeBrewing, FarmTrip, FarmerWarning, Completed }
+    private enum Step { IntroNPC, CheckOrder, GetBottomBun, PlaceBottomBun, GrillMeat, PlaceCookedMeat, GatherToppings, ChopVeggies, PlaceTopping, GetTopBun, PlaceTopBun, AssembleBurger, ServeCustomer, CoffeeMachine, CoffeeBrewing, FarmTrip, FarmerWarning, Completed }
 
     private const string CompletedKey = "IsBurgerTutorialDone";
     private const string CoffeeTutorialDoneKey = "IsDayTwoCoffeeTutorialDone";
@@ -66,8 +66,10 @@ public class TutorialManager : MonoBehaviour
     private Vector3 arrowTargetOffset;
     private Vector3 arrowBasePosition;
     private Coroutine focusRoutine;
-    private readonly HashSet<string> toppingsPlacedOnBoard = new HashSet<string>();
-    private readonly HashSet<string> toppingsChopped = new HashSet<string>();
+    private readonly List<Transform> additionalArrowTargets = new List<Transform>();
+    private readonly List<Transform> additionalTutorialArrows = new List<Transform>();
+    private static readonly string[] TutorialToppings = { "Lettuce", "Tomato", "Cheese", "Onion" };
+    private int tutorialToppingIndex;
 
     public static bool IsDialogueOpen => instance != null && instance.dialogueOpen;
     public static bool IsTutorialActive => instance != null && instance.available && instance.tutorialActive;
@@ -562,11 +564,22 @@ public class TutorialManager : MonoBehaviour
 
     private void Update()
     {
-        if (tutorialArrow == null || !tutorialArrow.gameObject.activeSelf || arrowTarget == null)
-            return;
-        arrowBasePosition = GetArrowBasePosition(arrowTarget, arrowTargetOffset);
-        tutorialArrow.position = arrowBasePosition + Vector3.up * (Mathf.Sin(Time.unscaledTime * 3.2f) * arrowBounceHeight);
-        tutorialArrow.rotation = Quaternion.identity;
+        float bounce = Mathf.Sin(Time.unscaledTime * 3.2f) * arrowBounceHeight;
+        if (tutorialArrow != null && tutorialArrow.gameObject.activeSelf && arrowTarget != null)
+        {
+            arrowBasePosition = GetArrowBasePosition(arrowTarget, arrowTargetOffset);
+            tutorialArrow.position = arrowBasePosition + Vector3.up * bounce;
+            tutorialArrow.rotation = Quaternion.identity;
+        }
+        for (int i = 0; i < additionalArrowTargets.Count; i++)
+        {
+            Transform target = additionalArrowTargets[i];
+            Transform arrow = additionalTutorialArrows[i];
+            if (target == null || arrow == null || !arrow.gameObject.activeSelf)
+                continue;
+            arrow.position = GetArrowBasePosition(target, Vector3.zero) + Vector3.up * bounce;
+            arrow.rotation = Quaternion.identity;
+        }
     }
 
     private void OnDestroy()
@@ -680,7 +693,10 @@ public class TutorialManager : MonoBehaviour
         SetDialogue("Hướng dẫn", message, false);
 
         Transform focus = explicitFocus != null ? explicitFocus : FindFocus(focusName);
-        SetArrow(FindArrowTarget(arrowName));
+        if (arrowName == "PackagingTargets")
+            SetPackagingArrows();
+        else
+            SetArrow(FindArrowTarget(arrowName));
         if (focus == null)
         {
             EndCameraHint();
@@ -708,6 +724,9 @@ public class TutorialManager : MonoBehaviour
             dialoguePanel.SetActive(false);
         if (tutorialArrow != null)
             tutorialArrow.gameObject.SetActive(false);
+        foreach (Transform arrow in additionalTutorialArrows)
+            if (arrow != null)
+                arrow.gameObject.SetActive(false);
     }
 
     private void StartFocus(Transform target, float targetFov, bool resumeAfterHint,
@@ -918,8 +937,8 @@ public class TutorialManager : MonoBehaviour
             case "Focus_Pan":
                 focus = FindNamedObject("pan_B");
                 break;
-            case "Focus_CuttingBoard":
-                focus = FindNamedObject("cuttingboard");
+            case "Focus_BunCrate":
+                focus = FindNamedObject("crate_buns");
                 break;
             case "Focus_Assembly":
                 focus = FindNamedObject("Tray_With_Napkin_Red");
@@ -927,6 +946,9 @@ public class TutorialManager : MonoBehaviour
                     focus = FindNamedObject("crate_lid (1)");
                 if (focus == null)
                     focus = FindNamedObject("crate_lid");
+                break;
+            case "Focus_CuttingBoard":
+                focus = FindNamedObject("cuttingboard");
                 break;
             case "Focus_Customer":
                 CustomerAI customer = FindObjectOfType<CustomerAI>();
@@ -946,6 +968,7 @@ public class TutorialManager : MonoBehaviour
             case "CoffeeMachine": candidates = new[] { "Cafe_Coffee_Machine_1" }; break;
             case "RawMeat": candidates = new[] { "crate_meat", "crate_steak", "crate_ham", "fridge_A_decorated" }; break;
             case "Pan": candidates = new[] { "pan_B" }; break;
+            case "BunCrate": candidates = new[] { "crate_buns" }; break;
             case "Lettuce": candidates = new[] { "crate_lettuce", "Slot_Lettuce", "fridge_A_decorated" }; break;
             case "CuttingBoard": candidates = new[] { "cuttingboard" }; break;
             case "Assembly": candidates = new[] { "Tray_With_Napkin_Red", "crate_lid (1)", "crate_lid", "kitchentable_A_large" }; break;
@@ -969,6 +992,10 @@ public class TutorialManager : MonoBehaviour
 
     private void SetArrow(Transform target)
     {
+        additionalArrowTargets.Clear();
+        foreach (Transform arrow in additionalTutorialArrows)
+            if (arrow != null)
+                arrow.gameObject.SetActive(false);
         arrowTarget = target;
         if (tutorialArrow == null)
             return;
@@ -978,6 +1005,39 @@ public class TutorialManager : MonoBehaviour
             arrowTargetOffset = Vector3.zero;
             arrowBasePosition = GetArrowBasePosition(target, arrowTargetOffset);
             tutorialArrow.position = arrowBasePosition;
+        }
+    }
+
+    private void SetPackagingArrows()
+    {
+        SetArrow(null);
+        List<Transform> targets = new List<Transform>();
+        foreach (Transform candidate in FindObjectsOfType<Transform>(true))
+        {
+            bool isParcelBox = candidate.name == "ParcelBox_Red";
+            bool isRedPlate = candidate.name.StartsWith("Tray_With_Napkin_Red", System.StringComparison.Ordinal) ||
+                              candidate.name == "crate_lid (1)";
+            if ((isParcelBox || isRedPlate) && !targets.Contains(candidate))
+                targets.Add(candidate);
+        }
+
+        if (targets.Count == 0)
+            return;
+
+        arrowTarget = targets[0];
+        if (tutorialArrow != null)
+        {
+            tutorialArrow.gameObject.SetActive(true);
+            tutorialArrow.position = GetArrowBasePosition(arrowTarget, Vector3.zero);
+        }
+        for (int i = 1; i < targets.Count; i++)
+        {
+            while (additionalTutorialArrows.Count < i)
+                additionalTutorialArrows.Add(CreateArrow().transform);
+            Transform arrow = additionalTutorialArrows[i - 1];
+            arrow.gameObject.SetActive(true);
+            arrow.position = GetArrowBasePosition(targets[i], Vector3.zero);
+            additionalArrowTargets.Add(targets[i]);
         }
     }
 
@@ -1070,19 +1130,23 @@ public class TutorialManager : MonoBehaviour
             return true;
         switch (instance.step)
         {
+            case Step.GetBottomBun:
+            case Step.GetTopBun:
+                return type == CookingStation.StationType.BunCrate;
+            case Step.PlaceBottomBun:
+            case Step.PlaceCookedMeat:
+            case Step.PlaceTopping:
+            case Step.PlaceTopBun:
+            case Step.AssembleBurger:
+                return type == CookingStation.StationType.AssemblyTable;
             case Step.GrillMeat:
                 return type == CookingStation.StationType.Fridge || type == CookingStation.StationType.Pan ||
                        (type == CookingStation.StationType.TrashBin &&
                         (carriedIngredient == "BurntMeat" || carriedIngredient == "RawMeat"));
-            case Step.PlaceCookedMeat:
-                return type == CookingStation.StationType.AssemblyTable;
             case Step.GatherToppings:
                 return type == CookingStation.StationType.Fridge || type == CookingStation.StationType.CuttingBoard;
             case Step.ChopVeggies:
-                return type == CookingStation.StationType.CuttingBoard ||
-                       (type == CookingStation.StationType.AssemblyTable && IsChoppedTutorialTopping(carriedIngredient));
-            case Step.AssembleBurger:
-                return type == CookingStation.StationType.BunCrate || type == CookingStation.StationType.AssemblyTable;
+                return type == CookingStation.StationType.CuttingBoard;
             case Step.CoffeeMachine:
                 return type == CookingStation.StationType.CoffeeMachine;
             case Step.CoffeeBrewing:
@@ -1100,7 +1164,7 @@ public class TutorialManager : MonoBehaviour
         switch (instance.step)
         {
             case Step.GrillMeat: return item == "RawMeat";
-            case Step.GatherToppings: return IsTutorialTopping(item);
+            case Step.GatherToppings: return item == instance.GetCurrentTutorialTopping();
             default: return false;
         }
     }
@@ -1109,8 +1173,8 @@ public class TutorialManager : MonoBehaviour
     {
         if (!IsTutorialActive || instance == null)
             return true;
-        return instance.step == Step.AssembleBurger ||
-               (instance.step == Step.ChopVeggies && IsChoppedTutorialTopping(item));
+        return (instance.step == Step.PlaceTopping && item == "Chopped" + instance.GetCurrentTutorialTopping()) ||
+               (instance.step == Step.AssembleBurger && IsChoppedTutorialTopping(item));
     }
 
     private static bool IsChoppedTutorialTopping(string item)
@@ -1128,9 +1192,21 @@ public class TutorialManager : MonoBehaviour
     {
         if (instance == null || instance.step != Step.CheckOrder)
             return;
-        instance.StartObjective(Step.GrillMeat,
-            "\u0110\u00E3 xem c\u00F4ng th\u1EE9c! Nh\u1EA5n X \u0111\u1EC3 \u0111\u00F3ng b\u1EA3ng. L\u1EA5y th\u1ECBt s\u1ED1ng, \u0111\u1EB7t l\u00EAn ch\u1EA3o v\u00E0 ch\u1EDD th\u1ECBt ch\u00EDn nh\u00E9.",
-            "Focus_Pan", "RawMeat");
+        instance.StartObjective(Step.GetBottomBun,
+            "Lấy vỏ bánh dưới từ thùng bánh rồi đặt lên bàn lắp ráp làm đế burger trước nhé.",
+            "Focus_BunCrate", "BunCrate");
+    }
+
+    public static void NotifyBunPickedUp(string item)
+    {
+        if (instance == null)
+            return;
+        if (instance.step == Step.GetBottomBun && item == "BunBottom")
+            instance.StartObjective(Step.PlaceBottomBun,
+                "Mang vỏ bánh dưới đặt lên bàn lắp ráp.", "Focus_Assembly", "Assembly");
+        else if (instance.step == Step.GetTopBun && item == "BunTop")
+            instance.StartObjective(Step.PlaceTopBun,
+                "Đặt vỏ bánh trên lên burger để hoàn tất.", "Focus_Assembly", "Assembly");
     }
 
     public static void NotifyRawMeatPickedUp()
@@ -1145,78 +1221,99 @@ public class TutorialManager : MonoBehaviour
         if (instance == null || instance.step != Step.GrillMeat)
             return;
         instance.StartObjective(Step.PlaceCookedMeat,
-            "Th\u1ECBt \u0111\u00E3 ch\u00EDn! \u0110\u1EB7t th\u1ECBt l\u00EAn b\u00E0n l\u1EAFp r\u00E1p \u1EDF gi\u1EEFa tr\u01B0\u1EDBc nh\u00E9.",
+            "Thịt đã chín! Đặt thịt lên đế bánh ở bàn lắp ráp.",
             "Focus_Assembly", "Assembly");
+    }
+
+    public static void NotifyIngredientPlacedOnTable(string item)
+    {
+        if (instance == null)
+            return;
+        if (instance.step == Step.PlaceBottomBun && item == "BunBottom")
+            instance.StartObjective(Step.GrillMeat,
+                "Đế bánh đã sẵn sàng. Lấy thịt sống trong tủ lạnh, đặt lên chảo và chờ thịt chín.", "Focus_Pan", "RawMeat");
+        else if (instance.step == Step.PlaceCookedMeat && item == "CookedMeat")
+        {
+            instance.tutorialToppingIndex = 0;
+            instance.StartToppingPickupObjective();
+        }
+        else if (instance.step == Step.PlaceTopping && item == "Chopped" + instance.GetCurrentTutorialTopping())
+        {
+            instance.tutorialToppingIndex++;
+            if (instance.tutorialToppingIndex >= TutorialToppings.Length)
+                instance.StartObjective(Step.GetTopBun,
+                    "Đã đủ nguyên liệu! Lấy vỏ bánh còn lại từ thùng bánh.", "Focus_BunCrate", "BunCrate");
+            else
+                instance.StartToppingPickupObjective();
+        }
+        else if (instance.step == Step.PlaceTopBun && item == "BunTop")
+            instance.StartObjective(Step.AssembleBurger,
+                "Burger đã xếp đủ lớp. Hoàn tất đóng gói với các dĩa đỏ và hộp ParcelBox_Red rồi mang ra quầy giao khách.", "Focus_Assembly", "PackagingTargets");
     }
 
     public static void NotifyCookedMeatPlaced()
     {
-        if (instance == null || instance.step != Step.PlaceCookedMeat)
-            return;
-        instance.toppingsPlacedOnBoard.Clear();
-        instance.toppingsChopped.Clear();
-        instance.StartObjective(Step.GatherToppings,
-            "L\u1EA5y rau x\u00E0 l\u00E1ch, c\u00E0 chua, ph\u00F4 mai v\u00E0 h\u00E0nh t\u00E2y trong t\u1EE7 l\u1EA1nh. M\u1ED7i l\u1EA7n l\u1EA5y m\u1ED9t m\u00F3n, mang t\u1EDBi \u0111\u1EB7t l\u00EAn th\u1EDBt nh\u00E9.",
-            "Fridge", "Fridge");
+        NotifyIngredientPlacedOnTable("CookedMeat");
     }
 
     public static void NotifyPrepIngredientPickedUp(string item)
     {
-        if (instance == null || instance.step != Step.GatherToppings || !IsTutorialTopping(item))
+        if (instance == null || instance.step != Step.GatherToppings || item != instance.GetCurrentTutorialTopping())
             return;
         instance.SetArrow(FindArrowTargetStatic("CuttingBoard"));
     }
 
     public static void NotifyToppingPlacedOnBoard(string item)
     {
-        if (instance == null || instance.step != Step.GatherToppings || !IsTutorialTopping(item))
+        if (instance == null || instance.step != Step.GatherToppings || item != instance.GetCurrentTutorialTopping())
             return;
-        instance.toppingsPlacedOnBoard.Add(item);
-        if (instance.toppingsPlacedOnBoard.Count == 4)
-        {
-            if (instance.toppingsChopped.Count == 4)
-            {
-                instance.StartObjective(Step.AssembleBurger,
-                    "\u0110\u00E3 th\u00E1i xong! L\u1EA5y hai v\u1ECF b\u00E1nh \u1EDF th\u00F9ng b\u00E1nh, r\u1ED3i mang t\u1EDBi b\u00E0n gi\u1EEFa x\u1EBFp c\u00F9ng th\u1ECBt ch\u00EDn, rau, c\u00E0 chua, ph\u00F4 mai v\u00E0 h\u00E0nh t\u00E2y \u0111\u00E3 th\u00E1i \u0111\u1EC3 r\u00E1p hamburger.",
-                    "Focus_Assembly", "Assembly");
-            }
-            else
-            {
-                instance.StartObjective(Step.ChopVeggies,
-                    "T\u1ED1t l\u1EAFm! Th\u00E1i l\u1EA7n l\u01B0\u1EE3t rau, c\u00E0 chua, ph\u00F4 mai v\u00E0 h\u00E0nh t\u00E2y tr\u00EAn th\u1EDBt.",
-                    "Focus_CuttingBoard", "CuttingBoard");
-            }
-        }
-        else
-        {
-            instance.SetArrow(FindArrowTargetStatic("Fridge"));
-        }
+        instance.StartObjective(Step.ChopVeggies,
+            "Đặt " + IngredientTutorialName(item) + " lên thớt rồi nhấn E để thái riêng món này.",
+            "Focus_CuttingBoard", "CuttingBoard");
     }
 
     public static void NotifyIngredientChopped(string item)
     {
-        if (instance == null ||
-            (instance.step != Step.GatherToppings && instance.step != Step.ChopVeggies) ||
-            !IsTutorialTopping(item))
+        if (instance == null || instance.step != Step.ChopVeggies || item != instance.GetCurrentTutorialTopping())
             return;
-        instance.toppingsChopped.Add(item);
-        if (instance.step == Step.ChopVeggies && instance.toppingsChopped.Count == 4)
-        {
-            instance.StartObjective(Step.AssembleBurger,
-                "\u0110\u00E3 th\u00E1i xong! L\u1EA5y hai v\u1ECF b\u00E1nh \u1EDF th\u00F9ng b\u00E1nh, r\u1ED3i mang t\u1EDBi b\u00E0n gi\u1EEFa x\u1EBFp c\u00F9ng th\u1ECBt ch\u00EDn, rau, c\u00E0 chua, ph\u00F4 mai v\u00E0 h\u00E0nh t\u00E2y \u0111\u00E3 th\u00E1i \u0111\u1EC3 r\u00E1p hamburger.",
-                "Focus_Assembly", "Assembly");
-        }
-        else
-        {
-            instance.SetArrow(FindArrowTargetStatic("CuttingBoard"));
-        }
+        instance.StartObjective(Step.PlaceTopping,
+            "Đã thái xong " + IngredientTutorialName(item) + ". Nhặt món đã thái khỏi thớt trước nhé.",
+            "Focus_CuttingBoard", "CuttingBoard");
     }
 
-    private static bool IsTutorialTopping(string item)
+    public static void NotifyPlacedIngredientPickedUp(string item)
     {
-        return item == "Lettuce" || item == "Tomato" || item == "Cheese" || item == "Onion";
+        if (instance == null || instance.step != Step.PlaceTopping ||
+            item != "Chopped" + instance.GetCurrentTutorialTopping())
+            return;
+        instance.StartObjective(Step.PlaceTopping,
+            "Mang " + IngredientTutorialName(instance.GetCurrentTutorialTopping()) + " đã thái tới bàn ráp và đặt lên burger.",
+            "Focus_Assembly", "Assembly");
     }
 
+    private string GetCurrentTutorialTopping() => tutorialToppingIndex < TutorialToppings.Length
+        ? TutorialToppings[tutorialToppingIndex]
+        : null;
+
+    private void StartToppingPickupObjective()
+    {
+        string topping = GetCurrentTutorialTopping();
+        StartObjective(Step.GatherToppings,
+            "Lấy " + IngredientTutorialName(topping) + " trong tủ lạnh, mang ra thớt, thái riêng rồi đặt lên đế burger.",
+            "Fridge", "Fridge");
+    }
+
+    private static string IngredientTutorialName(string item)
+    {
+        switch (item)
+        {
+            case "Lettuce": return "rau xà lách";
+            case "Tomato": return "cà chua";
+            case "Cheese": return "phô mai";
+            case "Onion": return "hành tây";
+            default: return item;
+        }
+    }
     public static void NotifyBurgerPickedUp()
     {
         if (instance == null || instance.step != Step.AssembleBurger)
