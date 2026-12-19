@@ -5,6 +5,14 @@ using UnityEngine;
 public static class CursorUIState
 {
     private static readonly HashSet<int> owners = new HashSet<int>();
+    private static Texture2D customCursor;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    private static void InitializeCustomCursor()
+    {
+        customCursor = Resources.Load<Texture2D>("Cursor2Clicked_32px");
+        Apply();
+    }
 
     public static bool IsUIOpen => owners.Count > 0;
 
@@ -31,6 +39,10 @@ public static class CursorUIState
 
     public static void Apply()
     {
+        if (customCursor == null)
+            customCursor = Resources.Load<Texture2D>("Cursor2Clicked_32px");
+        if (customCursor != null)
+            Cursor.SetCursor(customCursor, Vector2.zero, CursorMode.Auto);
         Cursor.visible = IsUIOpen;
         Cursor.lockState = IsUIOpen ? CursorLockMode.None : CursorLockMode.Locked;
     }
