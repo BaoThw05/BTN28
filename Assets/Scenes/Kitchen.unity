@@ -10281,6 +10281,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GameController
   escObject: {fileID: 1756253428}
   hideOnStart: 1
+  audioPaper: {fileID: 2800000, guid: 4700faa7703c71b49bb7bb0080b82ac4, type: 3}
+  audioButtons:
+  - {fileID: 199272321}
+  - {fileID: 890777571}
 --- !u!4 &1253658709
 Transform:
   m_ObjectHideFlags: 0
@@ -10401,21 +10405,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TimeController
   dayDurationSeconds: 600
-  startHour: 7
-  closingHour: 22
   minimumDailyEarnings: 40
+  startHour: 7
   timeText: {fileID: 34227019}
   nightText: {fileID: 0}
   daySummaryScreen: {fileID: 2098347123}
   cameraHudSprite: {fileID: 181159533, guid: 93398575f34ca3943a5fb5e5ec6be9e8, type: 3}
-  farmerPrefab: {fileID: 100100000, guid: 8f55cf01b5b29b24a87a338b90741196, type: 3}
-  customerPrefabs:
-  - {fileID: 100100000, guid: ef22d5c3cb3e2624fa08a5cabcadaa05, type: 3}
-  - {fileID: 100100000, guid: 6c949d0d41f5d74499a323df5c8e2ee9, type: 3}
-  - {fileID: 100100000, guid: b1c3cc24156baac428ec0c861c29e93f, type: 3}
-  - {fileID: 100100000, guid: 159ac8056a09ce14da910714b8927db8, type: 3}
-  - {fileID: 100100000, guid: e571b3eb0dc093d4e8e72d2d6ec7a7a9, type: 3}
   thirdNightEventNumber: 3
+  farmerPrefab: {fileID: 919132149155446097, guid: 8f55cf01b5b29b24a87a338b90741196, type: 3}
   onNightEnded:
     m_PersistentCalls:
       m_Calls: []
@@ -10711,7 +10708,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -275, y: 180}
+  m_AnchoredPosition: {x: -207, y: 116}
   m_SizeDelta: {x: 100, y: 100}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1001 &1278296839
@@ -13379,7 +13376,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -530.61, y: 322.89044}
+  m_AnchoredPosition: {x: -530.61, y: 323.7}
   m_SizeDelta: {x: 289.23, y: 202.3028}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1631967582
@@ -15870,9 +15867,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
   controller: {fileID: 1892039783}
   cameraTransform: {fileID: 330585546}
-  speed: 12
+  speed: 8
   gravity: -19.62
-  jumpHeight: 3
+  jumpHeight: 0.6
   groundCheck: {fileID: 602309590}
   groundDistance: 0.4
   groundMask:
@@ -16747,7 +16744,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DayTransitionScreen
   canvasGroup: {fileID: 0}
   dayText: {fileID: 546629580}
-  holdDuration: 10
+  holdDuration: 3.5
+  nextDayHoldDuration: 1
   fadeDuration: 0.5
 --- !u!1 &1985080128
 GameObject:

@@ -10,9 +10,22 @@ public class GameController : MonoBehaviour
     private bool cursorToggleOpen;
     private float timeScaleBeforePause = 1f;
     private Button[] pauseCancelButtons = System.Array.Empty<Button>();
+    [SerializeField] private Texture2D audioPaper;
+    [SerializeField] private UnityEngine.UI.Button[] audioButtons;
+    private SoundSettings sound;
 
     private void Start()
     {
+        if (audioPaper != null)
+        {
+            sound = new SoundSettings(this, audioPaper);
+            foreach (var button in audioButtons)
+            {
+                button.onClick = new UnityEngine.UI.Button.ButtonClickedEvent();
+                button.onClick.AddListener(sound.Open);
+            }
+            if (escObject == null) return;
+        }
         if (escObject == null)
         {
             Debug.LogWarning("GameController chưa được gán GameObject cần hiện khi bấm Esc.", this);
@@ -41,6 +54,11 @@ public class GameController : MonoBehaviour
 
     private void Update()
     {
+        if (sound != null && sound.IsOpen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) sound.Close();
+            return;
+        }
         // ShopUI cũng có thể bật/tắt OP. Đồng bộ biến nội bộ với trạng thái
         // thật của GameObject để lần nhấn Esc kế tiếp không bị lệch.
         bool shopSessionActive = ShopUI.Instance != null && ShopUI.Instance.HasActiveSession;
@@ -85,8 +103,18 @@ public class GameController : MonoBehaviour
                 ResumeGame();
         }
 
-        if (Input.GetKeyDown(KeyCode.Escape)) ToggleEscObject();
+        if (!isOpen && (DayTransitionScreen.IsTransitioning || Time.timeScale <= 0f))
+            return;
+
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            if (escObject != null) ToggleEscObject();
+            else if (!CursorUIState.IsUIOpen && !FridgeUI.IsOpen && Time.timeScale > 0f)
+                sound?.Open();
+        }
     }
+
+    private void OnDisable() => sound?.Close();
 
     private void OnDestroy()
     {
