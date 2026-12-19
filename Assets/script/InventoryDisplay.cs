@@ -13,6 +13,8 @@ public class InventoryDisplay : MonoBehaviour
     private sealed class SlotView
     {
         public GameObject root;
+        public GameObject backgroundObject;
+        public GameObject itemObject;
         public Item itemView;
         public Image itemImage;
         public TMP_Text itemName;
@@ -68,6 +70,8 @@ public class InventoryDisplay : MonoBehaviour
             slots.Add(new SlotView
             {
                 root = child.gameObject,
+                backgroundObject = child.Find("background")?.gameObject,
+                itemObject = item.gameObject,
                 itemView = item.GetComponent<Item>(),
                 itemImage = item.GetComponent<Image>(),
                 itemName = item.GetComponent<TMP_Text>(),
@@ -134,20 +138,28 @@ public class InventoryDisplay : MonoBehaviour
         for (int i = 0; i < slots.Count; i++)
         {
             SlotView slot = slots[i];
-            bool hasItem = i < ownedItems.Count;
-            ShopItem item = hasItem ? ownedItems[i].Key : null;
+            ShopItem candidate = i < ownedItems.Count ? ownedItems[i].Key : null;
+            bool hasItem = candidate != null && candidate.icon != null;
+            ShopItem item = hasItem ? candidate : null;
             int quantity = hasItem ? ownedItems[i].Value : 0;
 
             // Giữ slot/background luôn hiện; chỉ bật phần item và quantity khi slot có món.
+            bool showIcon = hasItem && item.icon != null;
+            if (slot.backgroundObject != null)
+                slot.backgroundObject.SetActive(hasItem);
             if (slot.itemView != null)
             {
                 slot.itemView.SetItem(item, quantity);
             }
             else if (slot.itemImage != null)
             {
-                slot.itemImage.sprite = hasItem ? item.icon : null;
-                slot.itemImage.enabled = hasItem && item.icon != null;
+                slot.itemImage.sprite = showIcon ? item.icon : null;
+                slot.itemImage.enabled = showIcon;
             }
+            // Tắt toàn bộ object icon nếu slot rỗng để ẩn cả RawImage/nền đen.
+            // Bật lại khi slot được lấp bằng item có icon.
+            if (slot.itemObject != null && slot.itemView == null)
+                slot.itemObject.SetActive(showIcon);
             if (slot.itemName != null)
             {
                 slot.itemName.text = hasItem ? item.itemName : string.Empty;

@@ -133,6 +133,7 @@ public class PlayerOrderInteraction : MonoBehaviour
     {
         if (economy != null)
             economy.Changed -= UpdateMoneyText;
+        SoundSettings.UnregisterMusicSource(backgroundMusicSource);
         StopLoop(fryingAudioSource);
         StopLoop(coffeeAudioSource);
     }
@@ -146,6 +147,7 @@ public class PlayerOrderInteraction : MonoBehaviour
 
         backgroundMusicSource.clip = backgroundMusicClip;
         backgroundMusicSource.loop = true;
+        SoundSettings.RegisterMusicSource(backgroundMusicSource);
         ApplySoundSettings();
         effectsSource.loop = false;
         fryingAudioSource.loop = true;
